@@ -1,0 +1,8 @@
+{
+    "nrf-connect.applications": [
+        "${workspaceFolder}\\firmware\\nrf5340"
+    ],
+    "nrf-connect.debugging.bindings": {
+        "${workspaceFolder}/firmware/nrf5340/build/nrf5340": "Launch nrf5340/build/nrf5340"
+    }
+}

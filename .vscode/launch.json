@@ -1,0 +1,12 @@
+{
+	"version": "0.2.0",
+	"configurations": [
+		{
+			"type": "nrf-debug",
+			"request": "launch",
+			"name": "Launch nrf5340/build/nrf5340",
+			"config": "${workspaceFolder}/firmware/nrf5340/build/nrf5340",
+			"inferiors": []
+		}
+	]
+}

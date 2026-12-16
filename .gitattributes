@@ -1,0 +1,6 @@
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.ioc text eol=crlf
+# Preserve the generated vendor source tree exactly as distributed.
+firmware/stm32/flashdock_example/Drivers/** -text

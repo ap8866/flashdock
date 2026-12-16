@@ -1,0 +1,34 @@
+# FlashDock
+
+Independent development-board bring-up for a portable embedded engineering tool. Both firmware images blink a status LED at 1 Hz, print a numbered heartbeat and toggle a second LED on a debounced button press. No target, inter-board link, radio service or external power is required.
+
+## First bench test
+
+Connect **one board at a time** to its onboard debugger with a data cable. Leave all expansion headers disconnected. Check the board, probe identity, existing firmware and recovery path before programming. Programming replaces firmware. Stop if a utility asks to unlock, recover, change protection or mass erase.
+
+| Project | USB and controls | Expected result |
+|---|---|---|
+| [STM32CubeIDE guide](firmware/stm32/README.md) | NUCLEO-H563ZI, ST-LINK CN1, blue USER button | Green blinks, yellow toggles |
+| [nRF Connect for VS Code guide](firmware/nrf5340/README.md) | nRF5340 DK, interface MCU USB, Button 1 | LED1 blinks, LED2 toggles |
+
+Open the board's virtual serial port at **115200 baud, 8N1, no flow control**. After programming, resume execution if the debugger stops at main. Reset the board with the terminal open. Look for its version and READY line followed by one heartbeat per second. A press lasting at least 50 ms should yield one `Button pressed` message. Holding the button should not repeat it.
+
+For each board, record the board revision and image, capture 60 seconds on three cold boots, check halt/resume and confirm that a known-good image can be restored. Builds and offline checks alone do not establish hardware operation.
+
+## Windows automation
+
+Use STM32CubeIDE 2.3.0 and the complete nRF Connect SDK 3.4.3 with its matching toolchain. The IDE projects also build independently. From the repository root with Python 3.12+ run
+
+~~~powershell
+python tools/build.py --out build/check-a
+python tools/build.py --out build/check-b
+& C:\ncs\toolchains\5f5ef0cea0\opt\bin\python.exe tests/check_images.py build/check-a build/check-b
+~~~
+
+Each output path must be new. Without `--out` the script creates a fresh directory under `build`. Select one target with `python tools/build.py stm32` or `python tools/build.py nrf5340`. The script runs CubeIDE headlessly against an isolated copy and runs Nordic west in the installed SDK environment. It never flashes a board.
+
+Override `STM32CUBEIDE_CLI` with the absolute path to `stm32cubeidec.exe` if there are multiple installations or the IDE is outside `C:\ST`. Override `NCS_ROOT` for an SDK Manager directory outside `C:\ncs`. Adjust the toolchain path above if needed. The image test uses pyelftools from Nordic's Python environment and compares loadable contents only. Run `tests/test_button.c` with a host C11 compiler and assertions enabled for button timing tests.
+
+## Source boundaries
+
+Board initialization lives in CubeMX-generated files and Zephyr board descriptions. [Shared code](firmware/common/bringup.h) handles debouncing and the firmware version. Keep both projects in this directory layout. See [third-party notices](THIRD_PARTY.md) for SDK provenance.

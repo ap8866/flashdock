@@ -1,0 +1,24 @@
+# Local SDKs, tool environments and out-of-source builds
+/.deps/
+/build/
+/firmware/nrf5340/build/
+/firmware/nrf5340/build_*/
+/firmware/nrf5340/build-*/
+/firmware/stm32/**/Debug/
+/firmware/stm32/**/Release/
+/firmware/stm32/**/.mxproject
+/firmware/stm32/**/*.launch
+/*MASTER PROJECT PLANNING PROMPT*.txt
+**/CMakeUserPresets.json
+**/.metadata/
+**/__pycache__/
+**/.venv/
+
+# Local bench artifacts and credentials
+/captures/
+/private/
+.env
+*.pem
+*.key
+*.pfx
+*.p12
