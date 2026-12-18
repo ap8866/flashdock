@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "name": "FlashDock console prefixes",
+  "transport": "uart-rx",
+  "messages": [
+    { "name": "Heartbeat", "pattern": "48 65 61 72 74 62 65 61 74 3A" },
+    { "name": "Button press", "pattern": "42 75 74 74 6F 6E 20 70 72 65" }
+  ]
+}

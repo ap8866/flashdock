@@ -1,0 +1,177 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:local="using:FlashDock.Studio" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FlashDock.Studio.DeviceManager">
+  <Grid RowDefinitions="*,Auto" RowSpacing="8">
+    <Grid ColumnDefinitions="304,*" ColumnSpacing="14">
+      <Border Classes="card" Padding="14">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="8" Margin="0,0,6,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="heading" Text="Serial port"/>
+              <Button Grid.Column="1" Content="Refresh ports" Name="RefreshButton" Click="RefreshClick"/>
+            </Grid>
+            <StackPanel Name="Settings" Spacing="6">
+              <ComboBox Name="Ports" HorizontalAlignment="Stretch" AutomationProperties.Name="Serial port"
+                        PlaceholderText="Select a port" SelectionChanged="SelectedPortChanged" MaxDropDownHeight="260"/>
+              <TextBlock Name="Detail" Classes="hint" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis"/>
+              <StackPanel Name="Framing" Spacing="6">
+              <Border Height="1" Background="#DFE7EC" Margin="0,3"/>
+              <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="7">
+                <TextBlock Text="Baud rate"/><TextBlock Grid.Column="1" Text="Data bits"/>
+                <ComboBox Grid.Row="1" Name="Baud" HorizontalAlignment="Stretch" AutomationProperties.Name="Baud rate"/>
+                <ComboBox Grid.Row="1" Grid.Column="1" Name="Bits" HorizontalAlignment="Stretch" AutomationProperties.Name="Data bits"/>
+                <TextBlock Grid.Row="2" Text="Parity"/><TextBlock Grid.Row="2" Grid.Column="1" Text="Stop bits"/>
+                <ComboBox Grid.Row="3" Name="ParityChoice" HorizontalAlignment="Stretch" AutomationProperties.Name="Parity"/>
+                <ComboBox Grid.Row="3" Grid.Column="1" Name="Stops" HorizontalAlignment="Stretch" AutomationProperties.Name="Stop bits"/>
+              </Grid>
+              <TextBlock Text="Flow control"/>
+              <ComboBox Name="Flow" HorizontalAlignment="Stretch" AutomationProperties.Name="Flow control"/>
+              <Button Name="RestoreDefaults" Content="Restore dev kit defaults" Click="DefaultsClick" HorizontalAlignment="Left"/>
+              <TextBlock Classes="hint" Name="PortHelp" Text="Both dev kits use 115200 baud, 8N1 and no flow control."/>
+              </StackPanel>
+            </StackPanel>
+            <Button Classes="primary" Name="Toggle" Click="ToggleClick" Content="Connect"
+                    IsEnabled="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+              <ComboBox Name="CaptureType" SelectedIndex="0" HorizontalAlignment="Stretch" AutomationProperties.Name="Recording format">
+                <ComboBoxItem Content="CSV · RX + TX"/>
+                <ComboBoxItem Content="Binary · RX"/>
+                <ComboBoxItem Content="Binary · TX"/>
+              </ComboBox>
+              <Button Grid.Column="1" Name="RecordButton" Content="Record" IsEnabled="False" Click="RecordClick"/>
+            </Grid>
+            <TextBlock Name="RecordingState" Classes="hint" IsVisible="False"/>
+            <Border Height="1" Background="#DFE7EC" Margin="0,4"/>
+            <StackPanel Name="BenchPanel" Spacing="6" IsVisible="False">
+              <TextBlock Classes="heading" Text="FlashDock bench"/>
+              <TextBlock Classes="hint" Text="Only for isolated kits with test firmware."/>
+              <WrapPanel>
+                <Button Content="Identify" Click="BenchClick" Tag="1" Margin="0,0,6,0"/>
+                <Button Content="Bench decoder" Click="BenchDecoder"/>
+              </WrapPanel>
+              <TextBlock Classes="hint" Name="BenchStatus"/>
+              <StackPanel Name="BenchActions" IsVisible="False" Spacing="5">
+                <WrapPanel>
+                  <Button Content="Echo test" Click="BenchClick" Tag="2" Margin="0,0,6,0"/>
+                  <Button Content="Challenge" Click="BenchClick" Tag="3"/>
+                </WrapPanel>
+                <StackPanel Name="MonitorOptions" IsVisible="False" Spacing="4">
+                  <TextBlock Classes="hint" Text="LPUART1 · receive only · 8N1 · 10 s"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                    <ComboBox Name="MonitorRate" SelectedIndex="0" HorizontalAlignment="Stretch">
+                      <ComboBoxItem Content="Off"/>
+                      <ComboBoxItem Content="9600 baud"/>
+                      <ComboBoxItem Content="115200 baud"/>
+                    </ComboBox>
+                    <Button Grid.Column="1" Content="Apply RX" Click="BenchClick" Tag="5"/>
+                  </Grid>
+                  <Button Content="Read RX settings" Click="BenchClick" Tag="6"/>
+                </StackPanel>
+              </StackPanel>
+              <Border Height="1" Background="#DFE7EC" Margin="0,4"/>
+            </StackPanel>
+            <TextBlock Classes="heading" Text="Live decoder"/>
+            <TextBlock Name="DecoderName" Classes="hint" Text="No decoder. Load JSON to analyse incoming frames."/>
+            <WrapPanel>
+              <Button Content="Load JSON" Click="LoadDecoder" Margin="0,0,6,4"/>
+              <Button Content="Use editor draft" Click="UseDraft" Margin="0,0,0,4"/>
+            </WrapPanel>
+            <Button Content="Dev kit example" Click="DevKitClick" ToolTip.Tip="Recognise FlashDock heartbeat and button message prefixes. No TX rules."/>
+            <Button Name="RemoveDecoder" Content="Remove decoder" Click="Unload" IsVisible="False"/>
+            <TextBlock Classes="hint" Name="RuleHint" Text="Replies are off. Define replyHex on a message to define a response."/>
+            <Button Name="Review" Content="Review replies" IsEnabled="False">
+              <Button.Flyout>
+                <Flyout Placement="Right">
+                  <StackPanel Width="335" Spacing="12">
+                    <TextBlock Name="ReviewTitle" Classes="heading"/>
+                    <TextBlock TextWrapping="Wrap" Text="Each matching RX frame will send the bytes below. Only arm on a controlled fixture. Replies stop on a driver error, disconnect or requests less than 100 ms apart."/>
+                    <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled">
+                      <TextBlock Name="ReviewRules" FontFamily="Consolas" TextWrapping="Wrap"/>
+                    </ScrollViewer>
+                    <Button Name="EnableReplies" Classes="primary" Content="Arm replies" Click="EnableClick"/>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Button Name="DisableReplies" Content="Disarm replies" Background="#FFDDB4" Click="DisableClick" IsVisible="False"/>
+            <Border Height="1" Background="#DFE7EC" Margin="0,4"/>
+            <TextBlock Text="Message presets" Classes="heading"/>
+            <TextBlock Classes="hint" Text="Save the message below as a button. Pressing a preset sends it on this port."/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+              <TextBox Name="PresetName" PlaceholderText="Preset name" MaxLength="24"/>
+              <Button Grid.Column="1" Content="Add preset" Click="AddPresetClick"/>
+            </Grid>
+            <StackPanel Name="PresetButtons" Spacing="6"/>
+            <WrapPanel>
+              <Button Content="Save set" Click="SavePresets" Margin="0,0,6,0"/>
+              <Button Content="Load set" Click="LoadPresets"/>
+            </WrapPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      <Border Grid.Column="1" Classes="card" Padding="14">
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,*,Auto,Auto,Auto" RowSpacing="7">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <ComboBox Name="StreamView" SelectedIndex="0" SelectionChanged="DisplayChanged" AutomationProperties.Name="Terminal direction">
+              <ComboBoxItem Content="Terminal · RX + TX"/>
+              <ComboBoxItem Content="Raw RX only"/>
+            </ComboBox>
+            <ComboBox Grid.Column="1" Name="Display" SelectedIndex="0" SelectionChanged="DisplayChanged" AutomationProperties.Name="Display format">
+              <ComboBoxItem Content="Text · UTF-8"/><ComboBoxItem Content="Hex"/><ComboBoxItem Content="ASCII"/>
+              <ComboBoxItem Content="Decimal"/><ComboBoxItem Content="Binary"/>
+            </ComboBox>
+            <Button Grid.Column="2" Content="Clear" Click="ClearClick"/>
+          </Grid>
+          <TextBlock Grid.Row="1" Name="SessionLabel" Classes="hint" Text="Choose a COM port, then connect."/>
+          <Border Grid.Row="2" Background="#10283F" Padding="10" CornerRadius="6">
+            <ScrollViewer Name="RawScroll" HorizontalScrollBarVisibility="Disabled">
+              <SelectableTextBlock Name="ConsoleView" AutomationProperties.Name="Terminal traffic" Foreground="#DAF7F1"
+                                   SelectionBrush="#35649A" FontFamily="Consolas,DejaVu Sans Mono,Menlo" TextWrapping="Wrap"/>
+            </ScrollViewer>
+          </Border>
+          <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
+            <TextBlock Name="Counter" Classes="hint" VerticalAlignment="Center" Text="0 bytes"/>
+            <CheckBox Grid.Column="1" Name="Pause" Content="Pause view" IsCheckedChanged="PauseChanged"
+                      ToolTip.Tip="Pauses display only. Armed replies continue."/>
+          </Grid>
+          <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <ComboBox Name="AnalysisMode" SelectedIndex="0" SelectionChanged="AnalysisChanged" AutomationProperties.Name="Analysis view">
+              <ComboBoxItem Content="Frame log"/>
+              <ComboBoxItem Content="Signal plot"/>
+            </ComboBox>
+            <ComboBox Grid.Column="1" Name="Signal" HorizontalAlignment="Stretch" IsVisible="False" SelectionChanged="SignalChanged" PlaceholderText="Waiting for numeric fields" AutomationProperties.Name="Decoded field"/>
+            <TextBlock Grid.Column="2" Name="EventLimit" Classes="hint" VerticalAlignment="Center"/>
+          </Grid>
+          <Border Name="LogPanel" Grid.Row="5" Background="#ECF3F8" Padding="10" CornerRadius="6">
+            <ScrollViewer Name="EventScroll" HorizontalScrollBarVisibility="Disabled">
+              <SelectableTextBlock Name="EventView" TextWrapping="Wrap" Foreground="#12334E" FontFamily="Consolas,DejaVu Sans Mono,Menlo"/>
+            </ScrollViewer>
+          </Border>
+          <Border Name="PlotPanel" Grid.Row="5" IsVisible="False" Background="#ECF3F8" Padding="8" CornerRadius="6">
+            <Grid RowDefinitions="*,Auto">
+              <local:SignalPlot Name="Graph"/>
+              <TextBlock Grid.Row="1" Name="PlotScale" Classes="hint"/>
+            </Grid>
+          </Border>
+          <TextBox Grid.Row="6" Name="Payload" PlaceholderText="Enter a message and choose its format below" MaxLength="4096" AutomationProperties.Name="Send payload"/>
+          <Grid Grid.Row="7" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+            <ComboBox Name="SendMode" SelectedIndex="0" SelectionChanged="SendModeChanged" AutomationProperties.Name="Send format">
+              <ComboBoxItem Content="Text · UTF-8"/><ComboBoxItem Content="ASCII"/><ComboBoxItem Content="Hex"/>
+            </ComboBox>
+            <ComboBox Grid.Column="1" Name="Ending" SelectedIndex="0" AutomationProperties.Name="Line ending">
+              <ComboBoxItem Content="No ending"/><ComboBoxItem Content="LF"/><ComboBoxItem Content="CR"/><ComboBoxItem Content="CRLF"/>
+            </ComboBox>
+            <Button Grid.Column="3" Classes="primary" Content="Send" Name="SendButton" Click="SendClick" IsEnabled="False"/>
+          </Grid>
+          <Grid Grid.Row="8" ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8">
+            <Button Content="Repeat" Name="RepeatButton" IsEnabled="False" Click="RepeatClick"/>
+            <NumericUpDown Grid.Column="1" Name="Interval" Minimum="100" Maximum="3600000" Value="1000" Width="115" Increment="100" FormatString="0" AutomationProperties.Name="Period in milliseconds"/>
+            <TextBlock Grid.Column="2" Text="ms" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="3" Name="RepeatHint" Classes="hint" VerticalAlignment="Center" Text="Repeats the current message until stopped."/>
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+    <TextBlock Name="ConnectionStatus" Grid.Row="1" Classes="hint" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+  </Grid>
+</UserControl>

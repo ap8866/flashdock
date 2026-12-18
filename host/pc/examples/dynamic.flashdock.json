@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Delayed sequence reply",
+  "transport": "uart-rx",
+  "messages": [
+    {
+      "name": "Read status",
+      "pattern": "AA 01 ?? 55",
+      "fields": [{ "name": "Sequence", "offset": 2, "type": "u8" }],
+      "replyHex": "AA 81 {2} 55",
+      "replyDelayMs": 250
+    }
+  ]
+}

@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "../../../../common/bringup.h"
+#include "../../../../common/bench.h"
 #include <stdio.h>
 #include <string.h>
 /* USER CODE END Includes */
@@ -66,6 +67,80 @@ static void console_write(const char *text)
     BSP_LED_On(LED_RED);
     Error_Handler();
   }
+}
+/* USART3 remains the onboard ST-LINK control channel. */
+static uint8_t rx_byte;
+static volatile uint8_t rx_queue[128], rx_head, rx_tail, rx_fault;
+static UART_HandleTypeDef monitor;
+static uint32_t monitor_start;
+static uint8_t monitor_profile;
+
+void USART3_IRQHandler(void)
+{
+  HAL_UART_IRQHandler(&hcom_uart[COM1]);
+}
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *port)
+{
+  if (port != &hcom_uart[COM1]) return;
+  uint8_t next = (rx_head + 1U) & 127U;
+  if (next == rx_tail) rx_fault = 1U;
+  else
+  {
+    rx_queue[rx_head] = rx_byte;
+    rx_head = next;
+  }
+  if (HAL_UART_Receive_IT(port, &rx_byte, 1U) != HAL_OK) rx_fault = 1U;
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *port)
+{
+  if (port == &hcom_uart[COM1]) rx_fault = 1U;
+}
+
+/* Bench configuration only. No TX enable, no persistence, ten-second lease. */
+static uint8_t configure_monitor(uint8_t profile)
+{
+  if (profile == 0xFEU)
+  {
+    if (!__HAL_RCC_LPUART1_IS_CLK_ENABLED()) return 0U;
+    if ((LPUART1->CR1 & (USART_CR1_UE | USART_CR1_TE | USART_CR1_RE)) !=
+        (USART_CR1_UE | USART_CR1_RE) || LPUART1->PRESC != UART_PRESCALER_DIV8)
+      return 0xFFU;
+    uint32_t clock = HAL_RCC_GetPCLK3Freq();
+    uint32_t divider = LPUART1->BRR;
+    if (divider == UART_DIV_LPUART(clock, 9600U, UART_PRESCALER_DIV8)) return 1U;
+    if (divider == UART_DIV_LPUART(clock, 115200U, UART_PRESCALER_DIV8)) return 2U;
+    return 0xFFU;
+  }
+  if (monitor_profile != 0U)
+  {
+    __HAL_RCC_LPUART1_FORCE_RESET();
+    __HAL_RCC_LPUART1_RELEASE_RESET();
+    __HAL_RCC_LPUART1_CLK_DISABLE();
+    monitor_profile = 0U;
+  }
+  if (profile == 0U) return 0U;
+  __HAL_RCC_LPUART1_CLK_ENABLE();
+  monitor_profile = profile;
+  monitor = (UART_HandleTypeDef){0};
+  monitor.Instance = LPUART1;
+  monitor.Init.BaudRate = profile == 1U ? 9600U : 115200U;
+  monitor.Init.WordLength = UART_WORDLENGTH_8B;
+  monitor.Init.StopBits = UART_STOPBITS_1;
+  monitor.Init.Parity = UART_PARITY_NONE;
+  monitor.Init.Mode = UART_MODE_RX;
+  monitor.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  monitor.Init.OverSampling = UART_OVERSAMPLING_16;
+  monitor.Init.ClockPrescaler = UART_PRESCALER_DIV8;
+  if (HAL_UART_Init(&monitor) != HAL_OK ||
+      configure_monitor(0xFEU) != profile)
+  {
+    configure_monitor(0U);
+    return 0xFFU;
+  }
+  monitor_start = HAL_GetTick();
+  return profile;
 }
 /* USER CODE END 0 */
 
@@ -123,6 +198,12 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+  struct bench_parser parser = {0};
+  uint8_t reply[BENCH_SIZE];
+  HAL_GPIO_DeInit(ARD_D1_TX_GPIO_Port, ARD_D1_TX_Pin);
+  HAL_NVIC_SetPriority(USART3_IRQn, 5U, 0U);
+  HAL_NVIC_EnableIRQ(USART3_IRQn);
+  if (HAL_UART_Receive_IT(&hcom_uart[COM1], &rx_byte, 1U) != HAL_OK) Error_Handler();
   struct button_filter button = {0};
   unsigned long sequence = 0;
   uint32_t last_ms = HAL_GetTick() - 1000U;
@@ -152,7 +233,29 @@ int main(void)
     {
       BSP_LED_Off(LED_GREEN);
     }
-    HAL_Delay(10U);
+    if (monitor_profile && (uint32_t)(now - monitor_start) >= 10000U) configure_monitor(0U);
+    /* Discard partial data if a debugger or an overrun disrupted console RX. */
+    if (rx_fault || !NVIC_GetEnableIRQ(USART3_IRQn) ||
+        __HAL_UART_GET_FLAG(&hcom_uart[COM1], UART_FLAG_ORE))
+    {
+      HAL_NVIC_DisableIRQ(USART3_IRQn);
+      HAL_UART_AbortReceive(&hcom_uart[COM1]);
+      __HAL_UART_CLEAR_OREFLAG(&hcom_uart[COM1]);
+      __HAL_UART_SEND_REQ(&hcom_uart[COM1], UART_RXDATA_FLUSH_REQUEST);
+      parser.used = 0U;
+      rx_tail = rx_head;
+      rx_fault = 0U;
+      if (HAL_UART_Receive_IT(&hcom_uart[COM1], &rx_byte, 1U) != HAL_OK) Error_Handler();
+      HAL_NVIC_EnableIRQ(USART3_IRQn);
+    }
+    for (uint8_t i = 0; i < 64U && rx_tail != rx_head && !rx_fault; ++i)
+    {
+      uint8_t value = rx_queue[rx_tail];
+      rx_tail = (rx_tail + 1U) & 127U;
+      uint8_t size = bench_push(&parser, value, now, 1U, configure_monitor, reply);
+      if (size && HAL_UART_Transmit(&hcom_uart[COM1], reply, size, 100U) != HAL_OK) Error_Handler();
+    }
+    HAL_Delay(1U);
 
     /* USER CODE END WHILE */
 

@@ -1,0 +1,30 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+
+namespace FlashDock.Studio;
+
+public record ToolEntry(string Icon, string Title, string Description, string Help, string ActionLabel, Action Open)
+{
+    public string InfoLabel => $"About {Title}";
+}
+
+public partial class ToolLauncher : UserControl
+{
+    internal event Action? DevicesRequested;
+
+    public ToolLauncher()
+    {
+        InitializeComponent();
+        Catalogue.ItemsSource = new ToolEntry[]
+        {
+            new("RX", "UART analyser", "Monitor live ports, review recordings and configure protocol decoders.",
+                "Choose Live to connect COM ports. Add a channel and choose Open in window to compare ports. Recording replays saved data locally. Protocol configuration lets you edit and check JSON. Repeat and armed replies continue while hidden. Disconnect to stop output and release the port.",
+                "Open UART", () => DevicesRequested?.Invoke())
+        };
+    }
+
+    private void OpenTool(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: ToolEntry tool }) tool.Open();
+    }
+}

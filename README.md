@@ -1,6 +1,10 @@
 # FlashDock
 
+[FlashDock Studio for Windows](host/pc/README.md) supports concurrent UART windows with a combined RX/TX terminal, recording, plots, presets, periodic TX, live JSON decoding, opt-in replies and offline replay.
+
 Independent development-board bring-up for a portable embedded engineering tool. Both firmware images blink a status LED at 1 Hz, print a numbered heartbeat and toggle a second LED on a debounced button press. No target, inter-board link, radio service or external power is required.
+
+Both kits also support [binary UART test commands](protocol/uart-bench.md) and the [Studio bench workflow](host/pc/README.md#verify-the-dev-kits) over their onboard debugger USB ports.
 
 ## First bench test
 

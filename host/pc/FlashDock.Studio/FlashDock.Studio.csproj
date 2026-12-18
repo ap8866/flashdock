@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FlashDock.Core/FlashDock.Core.csproj"/>
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="System.IO.Ports" Version="10.0.16" />
+    <PackageReference Include="System.Management" Version="10.0.16" />
+    <Content Include="../examples/*.json" Link="examples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../examples/bench.flashdock.json" LogicalName="bench.json" />
+    <EmbeddedResource Include="../examples/devkit.flashdock.json" LogicalName="devkit.json" />
+    <EmbeddedResource Include="../examples/thermometer.flashdock.json" LogicalName="thermometer.json" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="FlashDock.Core/FlashDock.Core.csproj" />
+  <Project Path="FlashDock.Studio/FlashDock.Studio.csproj" />
+  <Project Path="FlashDock.Tests/FlashDock.Tests.csproj" />
+</Solution>

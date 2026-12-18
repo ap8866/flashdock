@@ -1,0 +1,649 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using FlashDock.Core;
+using FlashDock.Studio;
+using FlashDock.Studio.Serial;
+
+int assertions = 0;
+void Check(bool ok, string description)
+{
+    if (!ok) throw new Exception(description);
+    assertions++;
+}
+
+void Reject(Action action)
+{
+    try { action(); }
+    catch (Exception ex) when (ex is FormatException or JsonException) { assertions++; return; }
+    throw new Exception("Invalid input accepted.");
+}
+
+var json = DecoderExamples.Read();
+var model = Protocol.Parse(json);
+foreach (var bad in new[]
+{
+    "{}", json.Replace("AA 01","?? 01"), json.Replace("AA 01","AA 02"),
+    json.Replace("AA 01","AA ??"),json.Replace("AA 01","AA"),
+    json.Replace("\"version\": 1", "\"version\": 2"),
+    json.Replace("\"version\": 1", "\"version\": 1,\"ver\\u0073ion\":1"),
+    json.Replace("\"offset\": 3", "\"offset\": 5"),
+    json.Replace("\"scale\": 0.01", "\"scale\": 1e999"),
+    json.Replace("\"unit\"", "\"send\""), new string(' ',65537)
+}) Reject(() => Protocol.Parse(bad));
+foreach (var trace in new[]{"A GG", "Z AA", "A", "B GAP 01", "A"+string.Concat(Enumerable.Repeat(" AA",4097)),
+                            string.Concat(Enumerable.Repeat("A GAP\n",4097))})
+    Reject(() => Replay.Run(model,trace));
+
+foreach (var (type, expected) in new (string,decimal)[]
+         {("i8",-2),("u8",254),("u16be",65279),("i16be",-257),("i16le",-2),("u16le",65534)})
+{
+    var definition = Protocol.Parse(json.Replace("i16be",type).Replace("0.01","1"));
+    Check(Replay.Run(definition,"A AA 01 07 FE FF 55").Rows.Single().Fields.Single().Value == expected,type);
+}
+
+string Split(string source, string hex, int split)
+{
+    string[] parts = hex.Split(' ');
+    return string.Join("\n", new[]{parts[..split],parts[split..]}.Where(x => x.Length > 0)
+        .Select(x => source + " " + string.Join(" ", x)));
+}
+
+for (int i=0; i<=3; i++)
+for (int j=0; j<=3; j++)
+for (int k=0; k<=6; k++)
+for (int l=0; l<=3; l++)
+{
+    string prefix = string.Join("\n", Split("A","AA 01 07",i), Split("B","09 E6 55",j),
+        Split("B","AA 02 07 03 00 55",k));
+    string suffix = Split("A","09 E6 55",l);
+    foreach (bool gap in new[]{false,true})
+    {
+        var replay = Replay.Run(model,prefix + (gap ? "\nA GAP\n" : "\n") + suffix);
+        var frames = replay.Rows.Where(r => r.Kind == "Frame").ToArray();
+        Check(frames.Length == (gap ? 1 : 2) && frames[0].Source == "B" && frames[0].Fields[0].Value == 3 &&
+              (gap || frames[1].Source == "A" && frames[1].Fields[0].Value == 25.34m),"direction isolation");
+        Check(replay.Rows.Sum(r => r.ByteCount) == 15,"raw byte count");
+    }
+}
+string block = "A" + string.Concat(Enumerable.Repeat(" 00",4096));
+var watch = Stopwatch.StartNew();
+var full = Replay.Run(model,block);
+Console.WriteLine($"4096 unmatched bytes, one replay: {watch.Elapsed.TotalMilliseconds:F2} ms");
+Check(string.Join(" ",full.Rows.Select(r=>r.Hex)) == block[2..],"unmatched bytes");
+using (var export = JsonDocument.Parse(full.Export()))
+{
+    Check(export.RootElement.GetProperty("input").GetString() == block,"export input");
+    Check(export.RootElement.GetProperty("definitionJson").GetString() == json,"export definition");
+}
+
+AppBuilder.Configure<App>().UseSkia()
+    .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+    .SetupWithoutStarting();
+var window = new MainWindow();
+window.Show();
+void Pump()
+{
+    var timer = Stopwatch.StartNew();
+    do
+    {
+        Dispatcher.UIThread.RunJobs();
+        if (timer.ElapsedMilliseconds > 5000) throw new TimeoutException("Replay stalled");
+        Thread.Sleep(2);
+    } while (!window.IsEnabled);
+    Dispatcher.UIThread.RunJobs();
+}
+T Control<T>(string name) where T : Control => window.FindControl<T>(name)!;
+void Click(string name, Window? target = null)
+{
+    var button = (target ?? window).GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Content?.ToString() == name);
+    button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+    Pump();
+}
+void Capture(int index)
+{
+    using var shot = window.CaptureRenderedFrame() ?? throw new Exception("Missing rendered page");
+    if (args.Length > index) shot.Save(args[index], new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+}
+Pump();
+var home = Control<ToolLauncher>("ToolsPage");
+var inspector = Control<DecoderInspector>("Inspector");
+var layout = inspector.FindControl<ListBox>("LayoutRows")!;
+var messages = inspector.FindControl<ComboBox>("Messages")!;
+Check(home.IsVisible && !Control<Grid>("Workbench").IsVisible, "starts at launcher");
+Capture(2);
+var infoButtons = home.GetVisualDescendants().OfType<Button>().Where(b=>b.Content?.ToString()=="Info").ToArray();
+Check(infoButtons.Length==1,"tool list help");
+foreach(var info in infoButtons)
+{
+    var flyout = (Flyout)info.Flyout!;
+    flyout.ShowAt(info);
+    Pump();
+    Check(flyout.IsOpen && ((StackPanel)flyout.Content!).Children.OfType<TextBlock>().Last().Text?.Length>20, "tool popup content");
+    flyout.Hide();
+}
+var ring = new ReceiveWindow();
+var bytes = Enumerable.Range(0, ReceiveWindow.Capacity * 2 + 23).Select(i => (byte)(i % 251)).ToArray();
+ring.Append(bytes.AsSpan(0,13));
+ring.Append(bytes.AsSpan(13));
+var sample = ring.Read()!;
+Check(sample.Bytes.SequenceEqual(bytes[^ReceiveWindow.Capacity..]) && sample.Total == bytes.Length, "bounded window");
+ring.RecordError("Overrun");
+Check(ring.Read()!.Errors == 1, "driver overrun reported");
+ring.Clear();
+Check(ring.Read()!.Total == 0 && ring.Read() == null, "clear counters");
+ring.Append([0,255,1]);
+Check(ring.Read()!.Format(ByteFormat.Hex) == "00 FF 01", "binary hex");
+
+var workspace = Control<UartWorkspace>("DevicesPage");
+var devices = workspace.Selected;
+T Part<T>(string name) where T : Control => devices.FindControl<T>(name)!;
+var ports = Part<ComboBox>("Ports");
+var connect = Part<Button>("Toggle");
+var output = Part<SelectableTextBlock>("ConsoleView");
+var status = Part<TextBlock>("ConnectionStatus");
+void WaitFor(Func<bool> done, string description)
+{
+    var t = Stopwatch.StartNew();
+    while (!done() && t.ElapsedMilliseconds < 9000)
+    {
+        // Run the dispatcher itself so headless tests process periodic timers as well as jobs.
+        using var step = new CancellationTokenSource(30);
+        Dispatcher.UIThread.MainLoop(step.Token);
+    }
+    Check(done(), description + " / " + status.Text);
+}
+void RefreshPorts()
+{
+    WaitFor(() => Part<Button>("RefreshButton").IsEnabled, "scan idle");
+    Click("Refresh ports");
+    WaitFor(() => Part<Button>("RefreshButton").IsEnabled, "scan completed");
+}
+var sim = new SimulatedSerial();
+devices.Backend = sim;
+Click("Open UART");
+WaitFor(() => ports.ItemCount == 1, "port discovery");
+Check(!connect.IsEnabled && sim.Calls == 0 && ports.SelectedIndex == -1, "no implicit connection");
+ports.SelectedIndex = 0;
+Check(Part<TextBlock>("Detail").Text!.Contains("VID 1234") && connect.IsEnabled, "hardware details");
+Click("Connect");
+WaitFor(() => output.Text?.Contains("Heartbeat: 123") == true, "simulated receive");
+Check(sim.OpenConfig is { Baud:115200, Bits:8, Parity:System.IO.Ports.Parity.None,
+    Stop:System.IO.Ports.StopBits.One, Flow:System.IO.Ports.Handshake.None }, "dev kit defaults");
+Check(!Part<StackPanel>("Settings").IsEnabled && connect.Content?.ToString()=="Disconnect", "one owner");
+Check(SerialText.Render([0x41,0,255], ByteFormat.Ascii) == @"A\x00\xFF", "escaped ASCII");
+Check(SerialText.Render([0,255], ByteFormat.Decimal) == "0 255", "decimal");
+Check(SerialText.Render([1,128], ByteFormat.Binary) == "00000001 10000000", "binary");
+Check(SerialText.Encode("A",1,3).SequenceEqual("A\r\n"u8.ToArray()), "ASCII CRLF");
+Check(SerialText.Encode("ff 00",2,3).SequenceEqual(new byte[]{255,0}), "hex no terminator");
+Reject(() => SerialText.Encode("€",1,0));
+Reject(() => SerialText.Encode("A ?",2,0));
+var responseJson = json.Replace("\"pattern\": \"AA 01", "\"replyHex\": \"AA 81 01 55\", \"pattern\": \"AA 01", StringComparison.Ordinal);
+var replyModel = Protocol.Parse(responseJson);
+Reject(() => Protocol.Parse(responseJson.Replace("AA 81 01 55","??")));
+var benchText = DecoderExamples.Read("bench.json");
+var benchModel = Protocol.Parse(benchText);
+Reject(() => Protocol.Parse(benchText.Replace("xor8", "crc16")));
+Reject(() => Protocol.Parse(benchText.Replace("\"lengthOffset\": 3", "\"lengthOffset\": 4")));
+Reject(() => Protocol.Parse(benchText.Replace("{counter}", "{xor8}")));
+Reject(() => Protocol.Parse(benchText.Replace("\"equals\": 1", "\"equals\": 256")));
+var benchReader = new FrameReader(benchModel);
+Frame? Feed(params byte[] data)
+{
+    Frame? frame = null;
+    foreach (byte value in data) frame = benchReader.Push(value, out _);
+    return frame;
+}
+Check(Feed(0xA5,0x83,0x10,0xFF)==null && benchReader.Rejected.Length==4,"oversized frame");
+Check(Feed(0xA5,0x83,0x10,1,1,0)==null && benchReader.Rejected.Length==6,"invalid XOR");
+Check(Feed(0xA5,0x83,0x10,0,0x36) is { Reply:null },"conditional ignore");
+for (int i=0; i<=256; ++i)
+{
+    var generated = Feed(0xA5,0x83,0x10,1,1,0x36);
+    Check(generated?.Reply is [0xA5,4,0x10,1,var value,_] && value==(byte)i &&
+        FrameReader.Xor8(generated.Reply)==0 && generated.DelayMs==150,"counter and checksum");
+}
+benchReader.Reset();
+Check(Feed(0xA5,0x83,0x10,1,1,0x36)?.Reply?[4]==0,"counter reset");
+var rejectReplay=Replay.Run(benchModel,"A A5 83 10 01 01 00 A5 83 10 01 01 36");
+Check(rejectReplay.Rows is [{ Kind:"Raw",ByteCount:6 },{Kind:"Frame",ByteCount:6}],"corruption and recovery");
+var isolated = new ReceiveWindow();
+byte[] request = [0xAA,1,7,9,0xE6,0x55];
+isolated.Configure(replyModel);
+isolated.Append(request);
+var outgoing = new List<byte[]>();
+isolated.Drain(outgoing.Add,default);
+Check(outgoing.Count==0 && !isolated.Armed, "no implicit TX");
+isolated.SetArmed(true);
+isolated.Append(request);
+isolated.SetArmed(false);
+isolated.Drain(outgoing.Add,default);
+Check(outgoing.Count == 0,"disarm cancels pending automatic reply");
+isolated.SetArmed(true);
+isolated.Append(request.Concat(request).ToArray());
+isolated.Drain(outgoing.Add,default);
+Check(!isolated.Armed && outgoing.Count==0,"rapid reply stop");
+isolated.SetArmed(true);
+isolated.Append(request.AsSpan(0,3));
+isolated.RecordError("test gap");
+isolated.Append(request.AsSpan(3));
+isolated.Drain(outgoing.Add,default);
+Check(!isolated.Armed && outgoing.Count==0,"gap cancels partial auto match");
+
+long tick = 0;
+var lab = new ReceiveWindow(() => tick);
+var delayed = responseJson.Replace("\"replyHex\": \"AA 81 01 55\"", "\"replyHex\": \"AA 81 {2} 55\", \"replyDelayMs\": 250");
+Reject(() => Protocol.Parse(delayed.Replace("{2}", "{6}")));
+Reject(() => Protocol.Parse(delayed.Replace("250", "-1")));
+lab.Configure(Protocol.Parse(delayed));
+lab.SetArmed(true);
+lab.Append(request);
+lab.EnqueueManual([0x99]);
+lab.Drain(outgoing.Add,default);
+Check(outgoing.Single().SequenceEqual(new byte[]{0x99}),"delayed job does not block manual TX");
+tick = 249;
+lab.Drain(outgoing.Add,default);
+Check(outgoing.Count==1,"reply not early");
+tick++;
+lab.Drain(outgoing.Add,default);
+Check(outgoing.Count==2 && outgoing.Last().SequenceEqual(new byte[]{0xAA,0x81,7,0x55}),"copied sequence reply");
+lab.Append(request);
+lab.SetArmed(false);
+tick+=500;
+lab.Drain(outgoing.Add,default);
+Check(outgoing.Count==2,"delayed reply cancelled");
+Check(lab.Traces().Single().Samples.Last().Value==25.34m,"field trace");
+lab.StartPeriodic([42],100);
+tick+=999;
+lab.Drain(outgoing.Add,default);
+Check(outgoing.Count==3 && outgoing.Last().Single()==42,"skip missed intervals");
+lab.RecordError("overrun");
+tick+=100;
+lab.Drain(outgoing.Add,default);
+Check(outgoing.Count==3 && !lab.Repeating && lab.Traces().Length==0,"stop periodic on RX error");
+var order = lab.Read()!.History.Select(h=>h.Direction);
+Check(order.SequenceEqual(new[]{"RX","TX","TX auto","RX","TX timer"}),"traffic order");
+foreach (var format in Enum.GetValues<CaptureFormat>())
+{
+    var log = new ReceiveWindow();
+    var memory = new MemoryStream();
+    log.StartCapture(memory,format);
+    log.Append([0,255]);
+    log.Clear();
+    log.EnqueueManual([0xAA]);
+    log.Drain(_=>{},default);
+    log.Append([0x11]);
+    Check(log.StopCaptureAsync().GetAwaiter().GetResult()==null,"flush capture");
+    var data = memory.ToArray();
+    var imported = TrafficRecorder.ReadTrace(format == CaptureFormat.Csv ? "capture.csv" : "capture.bin", data);
+    Check(imported == (format switch
+    {
+        CaptureFormat.Csv => "A 00 FF\nB AA\nA 11\n",
+        CaptureFormat.RxBinary => "A 00 FF 11",
+        _ => "A AA"
+    }), "recording round trip");
+    if (format==CaptureFormat.Csv)
+    {
+        var csv=System.Text.Encoding.UTF8.GetString(data).Split("\r\n",StringSplitOptions.RemoveEmptyEntries);
+        Check(csv.Length==4 && csv[1].EndsWith(",RX,2,00 FF") && csv[2].EndsWith(",TX,1,AA") &&
+              csv[3].EndsWith(",RX,1,11"),"CSV directions, order, bytes");
+    }
+    else Check(data.SequenceEqual(format==CaptureFormat.RxBinary ? new byte[]{0,255,17} : new byte[]{170}),"binary directions");
+}
+// A write between two reads must not break the partially received frame.
+var splitCapture = new ReceiveWindow();
+var splitCsv = new MemoryStream();
+splitCapture.StartCapture(splitCsv, CaptureFormat.Csv);
+splitCapture.Append([0xAA, 1, 7]);
+splitCapture.EnqueueManual([0xAA, 2, 7, 3, 0, 0x55]);
+splitCapture.Drain(_ => {}, default);
+splitCapture.Append([9, 0xE6, 0x55]);
+Check(splitCapture.StopCaptureAsync().GetAwaiter().GetResult() == null, "flush split frame recording");
+var recorded = Replay.Run(model, TrafficRecorder.ReadTrace("split.csv", splitCsv.ToArray()));
+Check(recorded.Rows is [
+    { Source: "B", Block: 2, Fields: [{ Value: 3m }] },
+    { Source: "A", Block: 3, Fields: [{ Value: 25.34m }] }
+], "CSV replay preserves independent directions and frame completion order");
+Reject(() => TrafficRecorder.ReadTrace("test.bin", new byte[4097]));
+Reject(() => TrafficRecorder.ReadTrace("test.csv", "utc,direction,length,hex\ninvalid"u8));
+var interrupted = new ReceiveWindow();
+interrupted.StartCapture(new MemoryStream(), CaptureFormat.Csv);
+interrupted.Append([0x42]);
+interrupted.RecordError("Port disconnected during recording.");
+Check(interrupted.StopCaptureAsync().GetAwaiter().GetResult()?.Contains("incomplete") == true, "lost port marks recording incomplete");
+var badCapture = new ReceiveWindow();
+badCapture.StartCapture(new MemoryStream([],false),CaptureFormat.Csv);
+Check(badCapture.StopCaptureAsync().GetAwaiter().GetResult()!=null,"write failure visible");
+var uncertain = new ReceiveWindow();
+uncertain.EnqueueManual([1]);
+try { uncertain.Drain(_=>throw new IOException(),default); }
+catch (IOException) { }
+Check(uncertain.Read() is {Sent:0, Errors:1, History.Length:0},"failed write never appears as successful TX");
+
+var firstColour = output.Foreground;
+var point = output.TranslatePoint(new Point(4,4),window)!.Value;
+window.MouseMove(point);
+Pump();
+Check(output.IsPointerOver && output.Foreground == firstColour,"terminal stays readable on hover");
+var sim2 = new SimulatedSerial { Ports = [SimulatedSerial.Probe, new PortInfo("COM42","Second probe")] };
+workspace.CreateBackend = () => sim2;
+Click("+ Add channel");
+var second = workspace.Selected;
+var ports2 = second.FindControl<ComboBox>("Ports")!;
+WaitFor(() => ports2.ItemCount==2,"second channel discovery");
+ports2.SelectedIndex = 0;
+Click("Connect");
+Check(sim2.Calls==0 && second.FindControl<TextBlock>("ConnectionStatus")!.Text!.Contains("another channel"), "reject duplicate owner");
+ports2.SelectedIndex = 1;
+Click("Connect");
+WaitFor(() => second.FindControl<Button>("Toggle")!.Content?.ToString()=="Disconnect","second open");
+Check(sim.OpenConfig != null && sim2.OpenConfig?.Port.Name=="COM42","two concurrent ports");
+second.FindControl<TextBox>("Payload")!.Text = "status";
+second.FindControl<ComboBox>("Ending")!.SelectedIndex = 3;
+Click("Send COM42");
+WaitFor(()=>sim2.Writes.Count==1,"manual write");
+Check(sim2.Writes.First().SequenceEqual("status\r\n"u8.ToArray()) && sim.Writes.IsEmpty,"manual routing");
+WaitFor(()=>second.FindControl<SelectableTextBlock>("ConsoleView")!.Text!.Contains("status\\r\\n"),"sent bytes in terminal");
+Click("Open in window");
+var pop = (Window)TopLevel.GetTopLevel(second)!;
+Check(pop != window && workspace.Selected == devices && sim.OpenConfig != null && sim2.OpenConfig != null,"independent channel window");
+sim2.Buffer!.Append("answer"u8);
+WaitFor(()=>second.FindControl<SelectableTextBlock>("ConsoleView")!.Text!.Contains("answer"),"receive in detached window");
+second.FindControl<TextBox>("Payload")!.Text = "ack";
+Click("Send COM42", pop);
+WaitFor(()=>sim2.Writes.Count==2,"send from detached window");
+Check(sim2.Writes.Last().SequenceEqual("ack\r\n"u8.ToArray()) && sim.Writes.IsEmpty,"detached routing");
+pop.Close();
+Pump();
+Check(workspace.Selected == second && sim2.Calls==1 && sim2.OpenConfig!=null,"re-dock without reopen");
+var channels=workspace.FindControl<ComboBox>("Channels")!;
+channels.SelectedIndex=0;
+Pump();
+Control<TextBox>("JsonEditor").Text = responseJson;
+Click("Use editor draft");
+sim.Buffer!.Append(request);
+WaitFor(() => Part<SelectableTextBlock>("EventView").Text!.Contains("25.34"),"live decode");
+Check(sim.Writes.IsEmpty && Part<Button>("Review").IsEnabled, "load is passive");
+var review=Part<Button>("Review");
+review.Flyout!.ShowAt(review);
+Pump();
+Part<Button>("EnableReplies").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+Pump();
+Check(sim.Buffer.Armed,"explicit arm");
+sim.Buffer.Append(request.AsSpan(0,2));
+sim2.Buffer!.Append(request.AsSpan(2));
+Check(sim.Writes.IsEmpty, "no cross-channel matches");
+sim.Buffer.Append(request.AsSpan(2));
+WaitFor(() => sim.Writes.Count==1 && Part<SelectableTextBlock>("EventView").Text!.Contains("TX auto"),"live split response");
+Check(sim.Writes.Single().SequenceEqual(new byte[]{0xAA,0x81,1,0x55}) && sim2.Writes.Count==2,"auto routing");
+Part<ComboBox>("Display").SelectedIndex = 1;
+Pump();
+Capture(8);
+Click("Disarm replies");
+for (byte k=0;k<12;k++) sim.Buffer.Append([0xAA,1,7,9,(byte)(72+Math.Abs(6-k)*22),0x55]);
+Part<ComboBox>("AnalysisMode").SelectedIndex=1;
+Pump();
+Check(Part<TextBlock>("PlotScale").Text!.Contains("samples"),"plot receives measurements");
+Capture(9);
+Part<ComboBox>("AnalysisMode").SelectedIndex=0;
+Part<TextBox>("Payload").Text="query";
+Part<TextBox>("PresetName").Text="Read";
+Click("Add preset");
+Click("Send · Read");
+WaitFor(()=>sim.Writes.Count==2,"named preset");
+Check(sim.Writes.Last().SequenceEqual("query"u8.ToArray()),"preset bytes");
+Part<NumericUpDown>("Interval").Value=100;
+Click("Repeat");
+WaitFor(()=>sim.Writes.Count>=3,"periodic send");
+Click("Stop repeat");
+Click("Remove decoder");
+Control<TextBox>("JsonEditor").Text = json;
+channels.SelectedIndex=1;
+Pump();
+Click("Disconnect");
+WaitFor(()=>sim2.OpenConfig==null && workspace.FindControl<Button>("RemoveButton")!.IsEnabled,"disconnect second");
+Click("Close channel");
+Check(workspace.Selected == devices && sim.OpenConfig != null,"first preserved");
+
+Capture(6);
+window.Width = 930;
+window.Height = 620;
+Pump();
+Capture(7);
+window.Width = 1230;
+window.Height = 820;
+Pump();
+Part<ComboBox>("Display").SelectedIndex = 1;
+Check(output.Text!.Contains("48 65 61"), "hex display");
+Click("Clear");
+Check(output.Text == "", "clear preview");
+Part<ComboBox>("Display").SelectedIndex = 0;
+sim.Buffer!.Append("delayed data"u8);
+WaitFor(() => output.Text!.EndsWith("delayed data"), "timer refresh");
+Part<CheckBox>("Pause").IsChecked = true;
+sim.Buffer!.Append(" while paused"u8);
+using (var pauseTime = new CancellationTokenSource(350)) Dispatcher.UIThread.MainLoop(pauseTime.Token);
+Check(output.Text!.EndsWith("delayed data"), "view frozen");
+Part<CheckBox>("Pause").IsChecked = false;
+Check(output.Text!.EndsWith("while paused"), "resume latest bytes");
+int previousWrites = sim.Writes.Count;
+Click("Recording");
+Click("Replay trace");
+Click("Protocol configuration");
+Click("Live");
+Check(sim.Calls == 1 && sim.OpenConfig != null && sim.Writes.Count == previousWrites, "UART navigation preserves connection without replay TX");
+Click("Tools");
+sim.Buffer!.Append("Heartbeat: 124\r\n"u8);
+Click("Open UART");
+WaitFor(() => output.Text!.Contains("124"), "navigation maintains RX");
+Check(sim.Calls == 1, "no second open");
+sim.Ports = [];
+RefreshPorts();
+WaitFor(() => sim.OpenConfig == null && !connect.IsEnabled && status.Text!.Contains("removed"), "removal releases owner");
+Check(output.Text!.Contains("124"), "preserve bytes on loss");
+sim.Ports = [SimulatedSerial.Probe];
+RefreshPorts();
+Check(sim.Calls == 1 && ports.SelectedIndex == -1, "no automatic reconnect");
+ports.SelectedIndex = 0;
+sim.Busy = true;
+Click("Connect");
+WaitFor(() => status.Text!.Contains("busy"), "port in use");
+Check(output.Text!.Contains("124") && connect.IsEnabled, "failed open preserves monitor");
+sim.Busy = false;
+Part<ComboBox>("Baud").SelectedItem = 9600;
+Click("Connect");
+WaitFor(() => sim.OpenConfig?.Baud == 9600 && connect.Content?.ToString()=="Disconnect", "custom baud");
+Click("Disconnect");
+WaitFor(() => sim.OpenConfig == null && connect.Content?.ToString()=="Connect", "normal release");
+Click("Restore dev kit defaults");
+Check((int)Part<ComboBox>("Baud").SelectedItem! == 115200, "restore defaults");
+Click("Tools");
+
+// Optional RX only. Names must explicitly identify each physical debugger VCOM to test.
+if (Environment.GetEnvironmentVariable("FLASHDOCK_TEST_PROBE_PORT") is { Length: > 0 } requested)
+{
+    var names = requested.Split(',', StringSplitOptions.TrimEntries);
+    devices.Backend = new SerialBackend();
+    workspace.CreateBackend = () => new SerialBackend();
+    Click("Open UART");
+    try
+    {
+        for (int i = 0; i < names.Length; i++)
+        {
+            if (i > 0) Click("+ Add channel");
+            var channel = workspace.Selected;
+            var choices = channel.FindControl<ComboBox>("Ports")!;
+            WaitFor(() => channel.FindControl<Button>("RefreshButton")!.IsEnabled,"port enumeration");
+            var target = choices.Items.Cast<PortInfo>().SingleOrDefault(p => p.Name == names[i] &&
+                (p.InstanceId.StartsWith(@"USB\VID_1366&", StringComparison.OrdinalIgnoreCase) ||
+                 p.InstanceId.StartsWith(@"USB\VID_0483&", StringComparison.OrdinalIgnoreCase)));
+            if (target == null)
+            {
+                Console.Error.WriteLine($"RX test blocked. No matching ST-LINK or J-Link debugger port at {names[i]}.");
+                Environment.ExitCode = 1;
+                return;
+            }
+            choices.SelectedItem = target;
+            Click("Dev kit example");
+            Check(!channel.FindControl<Button>("Review")!.IsEnabled, "passive example");
+            Click("Connect");
+            WaitFor(() => channel.FindControl<Button>("Toggle")!.Content?.ToString()=="Disconnect",target.Name);
+        }
+        // Exclude the initial burst of lines that may have been buffered by each probe.
+        using (var settle = new CancellationTokenSource(1200)) Dispatcher.UIThread.MainLoop(settle.Token);
+        for (int i = 0; i < names.Length; i++)
+        {
+            channels.SelectedIndex = i;
+            Pump();
+            Click("Clear");
+        }
+        using (var run = new CancellationTokenSource(4400)) Dispatcher.UIThread.MainLoop(run.Token);
+        for (int i = 0; i < names.Length; i++)
+        {
+            channels.SelectedIndex = i;
+            Pump();
+            var channel = workspace.Selected;
+            channel.FindControl<ComboBox>("StreamView")!.SelectedIndex = 1;
+            Pump();
+            string text = channel.FindControl<SelectableTextBlock>("ConsoleView")!.Text ?? "";
+            var seen = System.Text.RegularExpressions.Regex.Matches(text, @"Heartbeat: ([0-9]{1,9})\r?\n")
+                .Select(m => int.Parse(m.Groups[1].Value)).ToArray();
+            string events = channel.FindControl<SelectableTextBlock>("EventView")!.Text ?? "";
+            Check(seen.Length >= 3 && seen.Zip(seen.Skip(1)).All(pair => pair.Second == pair.First+1), "ordered heartbeats");
+            Check(events.Split("RX   Heartbeat").Length >= 4 &&
+                channel.FindControl<TextBlock>("Counter")!.Text!.Contains("TX 0 B"), "live RX only");
+            Console.WriteLine($"{names[i]} received {seen.Length} heartbeats {seen.First()} to {seen.Last()}, decoded live, zero TX");
+        }
+    }
+    finally
+    {
+        for (int i = channels.ItemCount - 1; i >= 0; i--)
+        {
+            channels.SelectedIndex = i;
+            Pump();
+            var toggle = workspace.Selected.FindControl<Button>("Toggle")!;
+            if (toggle.Content?.ToString() == "Disconnect") Click("Disconnect");
+            if (toggle.Content?.ToString() == "Cancel") Click("Cancel");
+            WaitFor(() => toggle.Content?.ToString()=="Connect","release probe");
+            if (i > 0) Click("Close channel");
+        }
+        if (devices.FindControl<Button>("RemoveDecoder")!.IsEffectivelyVisible) Click("Remove decoder");
+        Click("Tools");
+        devices.Backend = sim;
+    }
+}
+
+Click("Open UART");
+Click("Protocol configuration");
+Check(inspector.IsVisible && layout.ItemCount == 6, "inspector shows full frame");
+Check(layout.Items[2] is LayoutRow { Match: "Any", Byte.Field: null }, "unmapped wildcard");
+Check(layout.Items[3] is LayoutRow { Match: "Any", Byte.Field: "Temperature", Byte.Scale: 0.01m },
+    "field wildcard");
+Check(layout.Items[4] is LayoutRow { Byte.Field: "Temperature" }, "second field byte");
+Capture(3);
+messages.SelectedIndex = 1;
+Check(layout.Items[3] is LayoutRow { Byte.Field: "Flags" }, "message selection");
+Click("Recording");
+Check(!home.IsVisible && !inspector.IsVisible && Control<Grid>("Analysis").IsVisible, "launch analyser");
+using var frame = window.CaptureRenderedFrame() ?? throw new Exception("No rendered window");
+if (args.Length != 0) frame.Save(args[0], new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+var list = Control<ListBox>("Events");
+Check(list.ItemCount == 3, "initial replay");
+Control<ComboBox>("Filter").SelectedIndex = 1;
+Check(list.ItemCount == 1, "direction filter");
+Control<ComboBox>("Scenario").SelectedIndex = 1;
+Pump();
+Check(Control<TextBlock>("Counts").Text!.Contains("0 frames") &&
+    Control<TextBlock>("Counts").Text!.Contains("1 gaps"),"UI gap");
+Control<TextBox>("JsonEditor").Text = "{}";
+Click("Apply to replay");
+Check(Control<TextBlock>("Status").Text!.Contains("retained"),"invalid draft");
+Control<TextBox>("Trace").Text = "A AA 01 FF FF 9C 55";
+Click("Replay trace");
+Check(((TraceRow)list.Items[0]!).Fields[0].Value == -1,"last working decoder");
+Click("Protocol configuration");
+Check(layout.ItemCount == 0 && !Control<Button>("SaveDraftButton").IsEnabled, "reject invalid draft");
+var draft = json.Replace("0.01","0.1");
+Control<TextBox>("JsonEditor").Text = draft;
+Click("Check draft");
+Check(layout.Items[3] is LayoutRow { Byte.Scale: 0.1m } && Control<Button>("SaveDraftButton").IsEnabled,
+    "valid draft layout");
+Control<TextBox>("JsonEditor").Text = draft + " ";
+Pump();
+Check(layout.ItemCount == 0 && !Control<Button>("SaveDraftButton").IsEnabled, "invalidate stale layout");
+Click("Tools");
+Click("Open UART");
+Click("Recording");
+Check(Control<TextBlock>("Status").Text!.Contains("Unapplied"), "draft state");
+Check(Control<TextBox>("JsonEditor").Text == draft + " " && Control<ComboBox>("Filter").SelectedIndex == 1
+    && Control<TextBox>("Trace").Text == "A AA 01 FF FF 9C 55" &&
+    ((TraceRow)list.Items[0]!).Fields[0].Value == -1, "preserve all analyser state across tools");
+Click("Reset demo");
+Check(list.ItemCount == 3, "reset");
+window.Width = 930;
+window.Height = 620;
+Pump();
+using var small = window.CaptureRenderedFrame() ?? throw new Exception("No small window");
+if (args.Length > 1) small.Save(args[1], new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+Click("Tools");
+Capture(4);
+Click("Open UART");
+Click("Protocol configuration");
+Capture(5);
+Click("Recording");
+Control<TextBox>("JsonEditor").Text = json.Replace("0.01", "0.1");
+Click("Apply to replay");
+Check(((TraceRow)list.Items[2]!).Fields[0].Value == 253.4m, "apply edited decoder");
+Control<TextBox>("Trace").Text = "B ZZ";
+Click("Replay trace");
+Check(list.ItemCount == 3 && Control<TextBlock>("Status").Text!.Contains("retained"), "retain on bad trace");
+Control<TextBox>("JsonEditor").Text =
+    """{"version":1,"transport":"uart-rx","name":"Stress","messages":[{"name":"Zero","pattern":"00"}]}""";
+Control<TextBox>("Trace").Text = block;
+Click("Apply to replay");
+using var dense = window.CaptureRenderedFrame() ?? throw new Exception("No stress frame");
+int visible = list.GetVisualDescendants().OfType<ListBoxItem>().Count();
+Check(list.ItemCount == 4096 && visible > 0 && visible < 100, "virtualized results");
+Console.WriteLine($"Realized {visible} list items for 4096 events at compact size.");
+Click("Tools");
+Click("Open UART");
+sim.Ports = [new PortInfo("COM41","Test ST-LINK",@"USB\VID_0483&PID_374E&MI_02\simulated")];
+RefreshPorts();
+ports.SelectedIndex = 0;
+int beforeBench = sim.Writes.Count;
+Click("Connect");
+WaitFor(() => Part<StackPanel>("BenchPanel").IsVisible, "bench controls on compatible debugger");
+Check(sim.Writes.Count == beforeBench && !Part<StackPanel>("MonitorOptions").IsVisible,"no automatic device discovery or configuration");
+Click("Bench decoder");
+Check(Part<ComboBox>("Display").SelectedIndex == (int)ByteFormat.Hex, "binary bench display");
+Click("Identify");
+WaitFor(()=>sim.Writes.Count == beforeBench + 1,"explicit bench identify");
+Check(sim.Writes.Last().SequenceEqual(new byte[]{0xA5,1,1,0,0xA5}),"identify packet");
+sim.Buffer!.Append([0xA5,0x81,2,2,1,1,0x24]);
+Pump();
+Check(!Part<StackPanel>("MonitorOptions").IsVisible,"reject stale identity");
+sim.Buffer.Append([0xA5,0x81,1,2,1,1,0x27]);
+WaitFor(()=>Part<StackPanel>("MonitorOptions").IsVisible,"matching board identity");
+Part<ComboBox>("MonitorRate").SelectedIndex = 2;
+Click("Apply RX");
+WaitFor(()=>sim.Writes.Count == beforeBench + 2,"explicit RX configuration");
+Check(sim.Writes.Last().SequenceEqual(new byte[]{0xA5,5,2,1,2,0xA1}),"RX profile packet");
+sim.Buffer.Append([0xA5,0x85,2,1,2,0x21]);
+WaitFor(()=>Part<TextBlock>("BenchStatus").Text!.Contains("115200"),"profile acknowledgement");
+Capture(10);
+Click("Read RX settings");
+WaitFor(()=>sim.Writes.Count == beforeBench + 3,"read profile");
+Click("Disconnect");
+WaitFor(()=>sim.OpenConfig == null && connect.Content?.ToString()=="Connect","cancel pending device request");
+sim.Ports = [SimulatedSerial.Probe];
+RefreshPorts();
+ports.SelectedIndex = 0;
+Click("Connect");
+WaitFor(() => sim.OpenConfig != null && connect.Content?.ToString() == "Disconnect", "open before exit");
+window.Close();
+WaitFor(() => sim.OpenConfig == null, "window exit releases receiver");
+Console.WriteLine($"Passed {assertions} checks.");

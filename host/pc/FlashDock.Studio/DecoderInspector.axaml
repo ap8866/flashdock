@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:FlashDock.Studio"
+             x:Class="FlashDock.Studio.DecoderInspector">
+  <Border Classes="card">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="9">
+      <TextBlock Classes="heading" Text="Decoder inspector"/>
+      <TextBlock Grid.Row="1" Classes="hint" Text="Checking a draft leaves all live channels unchanged."/>
+      <StackPanel Grid.Row="2" Spacing="8">
+        <Border Background="#EEF4F8" CornerRadius="6" Padding="10,8">
+          <TextBlock Name="Report" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis"/>
+        </Border>
+        <ComboBox Name="Messages" AutomationProperties.Name="Message to inspect" HorizontalAlignment="Stretch"
+                  SelectionChanged="MessageChanged" MaxDropDownHeight="260"/>
+      </StackPanel>
+      <Border Grid.Row="3" Padding="10,8" Background="#EAF2F7" CornerRadius="5">
+        <Grid ColumnDefinitions="54,64,80,*,75,85">
+          <TextBlock Text="Offset"/><TextBlock Grid.Column="1" Text="Byte"/>
+          <TextBlock Grid.Column="2" Text="Match"/><TextBlock Grid.Column="3" Text="Field"/>
+          <TextBlock Grid.Column="4" Text="Type"/><TextBlock Grid.Column="5" Text="Scale / unit"/>
+        </Grid>
+      </Border>
+      <ListBox Grid.Row="4" Name="LayoutRows" Background="Transparent" BorderThickness="0"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Byte layout">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="local:LayoutRow">
+            <Border BorderBrush="#E3EBF1" BorderThickness="0,0,0,1" Padding="10,5">
+              <Grid ColumnDefinitions="54,64,80,*,75,85">
+                <TextBlock Text="{Binding Byte.Offset}"/>
+                <TextBlock Grid.Column="1" Text="{Binding Byte.Token}" FontFamily="Consolas" Foreground="#00675B" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="2" Text="{Binding Match}"/>
+                <TextBlock Grid.Column="3" Margin="0,0,6,0" TextWrapping="Wrap" Text="{Binding Byte.Field}"/>
+                <TextBlock Grid.Column="4" Text="{Binding Byte.Type}"/>
+                <TextBlock Grid.Column="5" TextWrapping="Wrap" Text="{Binding Scale}"/>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Grid.Row="5" Classes="hint" Text="Repeated field names mark a multi-byte value. Unmapped bytes stay in the raw log."/>
+    </Grid>
+  </Border>
+</UserControl>

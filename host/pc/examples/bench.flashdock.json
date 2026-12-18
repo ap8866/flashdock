@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "name": "FlashDock bench",
+  "transport": "uart-rx",
+  "lengthOffset": 3,
+  "checksum": "xor8",
+  "messages": [
+    {
+      "name": "Identity",
+      "pattern": "A5 81 ?? ??",
+      "fields": [
+        {
+          "name": "Sequence",
+          "type": "u8",
+          "offset": 2
+        },
+        {
+          "name": "Length",
+          "type": "u8",
+          "offset": 3
+        }
+      ]
+    },
+    {
+      "name": "Echo",
+      "pattern": "A5 82 ?? ??",
+      "fields": [
+        {
+          "name": "Sequence",
+          "type": "u8",
+          "offset": 2
+        },
+        {
+          "name": "Length",
+          "type": "u8",
+          "offset": 3
+        }
+      ]
+    },
+    {
+      "name": "Challenge",
+      "pattern": "A5 83 ?? ??",
+      "fields": [
+        {
+          "name": "Sequence",
+          "type": "u8",
+          "offset": 2
+        },
+        {
+          "name": "Length",
+          "type": "u8",
+          "offset": 3
+        }
+      ],
+      "replyIf": {
+        "offset": 3,
+        "equals": 1
+      },
+      "replyHex": "A5 04 {2} 01 {counter} {xor8}",
+      "replyDelayMs": 150
+    },
+    {
+      "name": "Counter accepted",
+      "pattern": "A5 84 ?? ??",
+      "fields": [
+        {
+          "name": "Sequence",
+          "type": "u8",
+          "offset": 2
+        },
+        {
+          "name": "Length",
+          "type": "u8",
+          "offset": 3
+        }
+      ]
+    },
+    {
+      "name": "Monitor profile",
+      "pattern": "A5 85 ?? ??",
+      "fields": [
+        {
+          "name": "Sequence",
+          "type": "u8",
+          "offset": 2
+        },
+        {
+          "name": "Length",
+          "type": "u8",
+          "offset": 3
+        }
+      ]
+    },
+    {
+      "name": "Monitor readback",
+      "pattern": "A5 86 ?? ??",
+      "fields": [
+        {
+          "name": "Sequence",
+          "type": "u8",
+          "offset": 2
+        },
+        {
+          "name": "Length",
+          "type": "u8",
+          "offset": 3
+        }
+      ]
+    }
+  ]
+}

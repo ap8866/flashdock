@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FlashDock.Studio.UartWorkspace">
+  <Grid RowDefinitions="Auto,*" Margin="18,12,18,12" RowSpacing="10">
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
+      <TextBlock Classes="heading" Text="Channel"/>
+      <ComboBox Grid.Column="1" Name="Channels" SelectionChanged="SwitchChannel"
+                HorizontalAlignment="Stretch" AutomationProperties.Name="Active UART channel"/>
+      <Button Grid.Column="2" Name="AddButton" Content="+ Add channel" Click="AddClick"/>
+      <Button Grid.Column="3" Name="PopButton" Content="Open in window" Click="PopClick" ToolTip.Tip="Keep at least one channel in Studio. Close the new window to dock it again."/>
+      <Button Grid.Column="4" Name="RemoveButton" Content="Close channel" Click="RemoveClick"/>
+    </Grid>
+    <ContentControl Name="CurrentView" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+  </Grid>
+</UserControl>

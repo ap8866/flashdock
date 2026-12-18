@@ -1,0 +1,78 @@
+#pragma once
+#include <stdint.h>
+#include <string.h>
+
+/* One outstanding command per debugger UART. Parser and output are main-loop owned. */
+#define BENCH_PAYLOAD 32U
+#define BENCH_SIZE (BENCH_PAYLOAD + 5U)
+
+struct bench_parser {
+    uint8_t bytes[BENCH_SIZE];
+    uint8_t used;
+    uint32_t last_ms;
+};
+
+static inline uint8_t bench_xor(const uint8_t *data, uint8_t n)
+{
+    uint8_t value = 0;
+    for (uint8_t i = 0; i < n; ++i) {
+        value ^= data[i];
+    }
+    return value;
+}
+
+/* Return response length, or zero for incomplete, corrupt or unsupported input.
+ * configure_rx returns the applied profile or 0xff on failure. */
+static inline uint8_t bench_push(struct bench_parser *p, uint8_t b, uint32_t now_ms,
+                                 uint8_t board, uint8_t (*configure_rx)(uint8_t),
+                                 uint8_t out[BENCH_SIZE])
+{
+    if ((uint32_t)(now_ms - p->last_ms) > 200U) {
+        p->used = 0;
+    }
+    p->last_ms = now_ms;
+    uint8_t *in = p->bytes;
+    if (p->used == 0U && b != 0xA5U) {
+        return 0;
+    }
+    in[p->used++] = b;
+    if (p->used < 4U) {
+        return 0;
+    }
+    uint8_t n = in[3];
+    if (n > BENCH_PAYLOAD) {
+        p->used = 0;
+        return 0;
+    }
+    if (p->used < n + 5U) {
+        return 0;
+    }
+    p->used = 0;
+    if (bench_xor(in, n + 5U) != 0U) {
+        return 0;
+    }
+
+    out[0] = 0xA5U;
+    out[1] = in[1] | 0x80U;
+    out[2] = in[2];
+    if (in[1] == 1U && n == 0U) {
+        n = 2;
+        out[4] = board;
+        out[5] = 1U; /* protocol version */
+    } else if (in[1] == 2U || (in[1] == 4U && n == 1U)) {
+        memcpy(out + 4, in + 4, n);
+    } else if (in[1] == 3U && n == 0U) {
+        n = 1;
+        out[4] = board;
+    } else if (in[1] == 6U && n == 0U && configure_rx != NULL) {
+        n = 1;
+        out[4] = configure_rx(0xFEU); /* Read current profile without renewing. */
+    } else if (in[1] == 5U && n == 1U && in[4] <= 2U && configure_rx != NULL) {
+        out[4] = configure_rx(in[4]);
+    } else {
+        return 0;
+    }
+    out[3] = n;
+    out[n + 4U] = bench_xor(out, n + 4U);
+    return n + 5U;
+}

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "name": "Bench thermometer",
+  "transport": "uart-rx",
+  "messages": [
+    {
+      "name": "Temperature",
+      "pattern": "AA 01 ?? ?? ?? 55",
+      "fields": [
+        {
+          "name": "Temperature",
+          "offset": 3,
+          "type": "i16be",
+          "scale": 0.01,
+          "unit": "°C"
+        }
+      ]
+    },
+    {
+      "name": "Status",
+      "pattern": "AA 02 ?? ?? ?? 55",
+      "fields": [
+        {
+          "name": "Flags",
+          "offset": 3,
+          "type": "u8"
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,9 @@
 # Third-party notices
 
+Studio uses [System.IO.Ports](https://www.nuget.org/packages/System.IO.Ports/10.0.16) for serial input and [System.Management](https://www.nuget.org/packages/System.Management/10.0.16) for Windows device metadata.
+
+The [desktop preview](host/pc/README.md) uses [.NET 10](https://github.com/dotnet/runtime), [Avalonia Desktop](https://www.nuget.org/packages/Avalonia.Desktop/12.2.2) and [Fluent themes](https://www.nuget.org/packages/Avalonia.Themes.Fluent/12.2.2). Tests use [Avalonia Headless](https://www.nuget.org/packages/Avalonia.Headless/12.2.2). Review the [application dependency lock](host/pc/FlashDock.Studio/packages.lock.json), native libraries and bundled runtime notices before any binary distribution.
+
 STM32CubeMX 6.19.0 generated the NUCLEO-H563ZI project using [STM32CubeH5 v1.7.0](https://github.com/STMicroelectronics/STM32CubeH5/tree/v1.7.0). The project includes selected SDK sources. Retain the copyright and license notices in the files. See the [package inventory](https://github.com/STMicroelectronics/STM32CubeH5/blob/v1.7.0/LICENSE.md).
 
 | Component | Terms and notices |

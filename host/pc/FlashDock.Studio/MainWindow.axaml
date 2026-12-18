@@ -1,0 +1,119 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:FlashDock.Studio"
+        xmlns:core="using:FlashDock.Core"
+        x:Class="FlashDock.Studio.MainWindow"
+        Title="FlashDock Studio  •  Tools" Width="1230" Height="820"
+        MinWidth="930" MinHeight="620" Background="#F0F4F7" Foreground="#162E45"
+        WindowStartupLocation="CenterScreen">
+
+  <Grid RowDefinitions="60,*,Auto">
+    <Border Background="#10283F" Padding="24,0">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+        <PathIcon Width="32" Height="25" Foreground="#56E2C1" Data="M0,11 H6 V2 H15 V19 H20 V6 H28 V11 H34 V14 H25 V9 H23 V22 H12 V5 H9 V14 H0 Z"/>
+        <TextBlock Grid.Column="1" Margin="12,0,20,0" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="White" FontSize="20" Text="FlashDock Studio"/>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Classes="nav" Name="HomeTab" Content="Tools" Click="HomeClick"/>
+          <StackPanel Name="UartNav" Orientation="Horizontal" Spacing="4" IsVisible="False">
+            <TextBlock Text="/  UART" Foreground="#C9DDE9" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <Button Name="LiveTab" Classes="nav" Content="Live" Click="LiveClick"/>
+            <Button Name="RecordingTab" Classes="nav" Content="Recording" Click="RecordingClick"/>
+            <Button Name="ProtocolTab" Classes="nav" Content="Protocol configuration" Click="ProtocolClick"/>
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="4" Background="#18435A" CornerRadius="14" VerticalAlignment="Center" Padding="13,5">
+          <TextBlock Foreground="#A0F4DE" FontWeight="SemiBold" FontSize="12" Name="SerialBadge" Text="Disconnected"/>
+        </Border>
+      </Grid>
+    </Border>
+    <local:UartWorkspace Name="DevicesPage" Grid.Row="1" IsVisible="False"/>
+    <local:ToolLauncher Grid.Row="1" Name="ToolsPage"/>
+    <Grid Name="Workbench" IsVisible="False" Grid.Row="1" Margin="20,18,20,10" ColumnDefinitions="34*,16,66*">
+      <Border Classes="card">
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="heading" Text="Decoder"/>
+            <Button Grid.Column="1" Content="Import JSON" Click="Import"/>
+          </Grid>
+          <TextBlock Grid.Row="1" Name="Active" Foreground="#00675B" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+          <TextBox Grid.Row="2" Classes="editor" Name="JsonEditor" AutomationProperties.Name="Decoder JSON" TextChanged="DraftChanged"/>
+          <WrapPanel Name="ReplayActions" Grid.Row="3">
+            <Button Classes="primary" Content="Apply to replay" Click="Apply" Margin="0,0,8,4"/>
+            <Button Content="Save applied" Click="SaveDefinition" Margin="0,0,0,4"/>
+          </WrapPanel>
+          <WrapPanel Grid.Row="3" Name="DraftActions" IsVisible="False">
+            <Button Classes="primary" Content="Check draft" Click="CheckDraft" Margin="0,0,8,4"/>
+            <Button Name="SaveDraftButton" Content="Save checked" Click="SaveDraft" Margin="0,0,0,4"/>
+          </WrapPanel>
+          <Grid Grid.Row="4" ColumnDefinitions="*,Auto">
+            <TextBlock Classes="hint" VerticalAlignment="Center" Text="?? matches one byte.&#10;Offsets start at zero."/>
+            <Button Grid.Column="1" Content="Reset demo" Click="Reset"/>
+          </Grid>
+        </Grid>
+      </Border>
+      <local:DecoderInspector Name="Inspector" Grid.Column="2" IsVisible="False"/>
+      <Grid Name="Analysis" Grid.Column="2" RowDefinitions="38*,14,62*">
+        <Border Classes="card">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="heading" Text="Input blocks"/>
+              <ComboBox Grid.Column="1" Name="Scenario" MinWidth="198" AutomationProperties.Name="Example trace" SelectionChanged="ExampleChanged">
+                <ComboBoxItem Content="Interleaved traffic"/>
+                <ComboBoxItem Content="Missing data"/>
+                <ComboBoxItem Content="Signed temperature"/>
+                <ComboBoxItem Content="Custom input" IsEnabled="False"/>
+              </ComboBox>
+            </Grid>
+            <TextBox Grid.Row="1" Classes="editor" Name="Trace" AutomationProperties.Name="Source and hex bytes" TextChanged="InputChanged"/>
+            <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <TextBlock Classes="hint" VerticalAlignment="Center" Text="A or B, then hex bytes or GAP."/>
+              <Button Grid.Column="1" Content="Load recording" Click="LoadRecording"/>
+              <Button Grid.Column="2" Content="Replay trace" Classes="primary" Click="Run"/>
+            </Grid>
+          </Grid>
+        </Border>
+        <Border Grid.Row="2" Classes="card">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="heading" Text="Decoded events"/>
+              <ComboBox Grid.Column="1" Name="Filter" MinWidth="172" AutomationProperties.Name="Direction filter" SelectionChanged="FilterChanged">
+                <ComboBoxItem Content="Both directions"/>
+                <ComboBoxItem Content="A → B"/>
+                <ComboBoxItem Content="B → A"/>
+              </ComboBox>
+            </Grid>
+            <Border Grid.Row="1" CornerRadius="5" Background="#EAF2F7" Padding="10,8">
+              <Grid ColumnDefinitions="54,66,34*,24*,42*">
+                <TextBlock Text="Block"/><TextBlock Grid.Column="1" Text="Path"/>
+                <TextBlock Grid.Column="2" Text="Raw hex"/><TextBlock Grid.Column="3" Text="Message"/>
+                <TextBlock Grid.Column="4" Text="Fields"/>
+              </Grid>
+            </Border>
+            <ListBox Grid.Row="2" Name="Events" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Decoded events">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="core:TraceRow">
+                  <Border Padding="10,10" BorderBrush="#E3EBF1" BorderThickness="0,0,0,1">
+                    <Grid ColumnDefinitions="54,66,34*,24*,42*">
+                      <TextBlock Text="{Binding Position}"/>
+                      <TextBlock Grid.Column="1" Foreground="#007466" FontWeight="SemiBold" Text="{Binding Direction}"/>
+                      <TextBlock Grid.Column="2" TextWrapping="Wrap" Margin="0,0,8,0" FontFamily="Consolas,DejaVu Sans Mono,Menlo" Text="{Binding Hex}"/>
+                      <TextBlock Grid.Column="3" TextWrapping="Wrap" Margin="0,0,8,0" Text="{Binding Message}"/>
+                      <TextBlock Grid.Column="4" TextWrapping="Wrap" Text="{Binding Description}"/>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
+              <TextBlock Classes="hint" Name="Counts" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Content="Export replay" Click="SaveReplay"/>
+            </Grid>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+    <TextBlock Grid.Row="2" Name="HomeHint" Margin="24,2,24,12" Classes="hint"
+               Text="Work stays in this window while you switch tools. Save or export before closing."/>
+    <TextBlock Grid.Row="2" Name="Status" Margin="24,2,24,12" Classes="hint" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+  </Grid>
+</Window>

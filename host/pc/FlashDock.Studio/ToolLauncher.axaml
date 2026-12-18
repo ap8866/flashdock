@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:FlashDock.Studio"
+             x:Class="FlashDock.Studio.ToolLauncher">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel MaxWidth="1000" Margin="36,20" Spacing="16" VerticalAlignment="Center">
+      <TextBlock FontSize="30" FontWeight="SemiBold" Text="Engineering tools"/>
+      <TextBlock Classes="hint" Text="Choose Info for a quick guide. Connected ports stay open while you browse."/>
+      <ItemsControl Name="Catalogue">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="local:ToolEntry">
+            <Border Classes="card" Margin="0,0,0,10">
+              <Grid ColumnDefinitions="50,*,Auto,Auto" ColumnSpacing="16">
+                <Border Background="#E1F4F1" CornerRadius="7" Height="48" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Icon}" FontSize="18" FontWeight="Bold" Foreground="#00675B" FontFamily="Consolas"
+                             HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="18"/>
+                  <TextBlock Text="{Binding Description}" Classes="hint"/>
+                </StackPanel>
+                <Button Grid.Column="2" Content="Info" VerticalAlignment="Center" AutomationProperties.Name="{Binding InfoLabel}">
+                  <Button.Flyout>
+                    <Flyout Placement="Bottom">
+                      <StackPanel Width="330" Spacing="8">
+                        <TextBlock Classes="heading" Text="{Binding Title}"/>
+                        <TextBlock TextWrapping="Wrap" Text="{Binding Help}"/>
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+                <Button Grid.Column="3" Classes="primary" Click="OpenTool" Content="{Binding ActionLabel}"
+                        MinWidth="135" HorizontalContentAlignment="Center" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
