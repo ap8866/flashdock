@@ -117,7 +117,7 @@ var messages = inspector.FindControl<ComboBox>("Messages")!;
 Check(home.IsVisible && !Control<Grid>("Workbench").IsVisible, "starts at launcher");
 Capture(2);
 var infoButtons = home.GetVisualDescendants().OfType<Button>().Where(b=>b.Content?.ToString()=="Info").ToArray();
-Check(infoButtons.Length==1,"tool list help");
+Check(infoButtons.Length==2,"tool list help");
 foreach(var info in infoButtons)
 {
     var flyout = (Flyout)info.Flyout!;
@@ -126,6 +126,113 @@ foreach(var info in infoButtons)
     Check(flyout.IsOpen && ((StackPanel)flyout.Content!).Children.OfType<TextBlock>().Last().Text?.Length>20, "tool popup content");
     flyout.Hide();
 }
+// Independent raw logic vector. Address 0x48 write, address ACK, STOP.
+const string addressCapture = """
+time_us,scl,sda
+0,1,1
+1,1,0
+2,0,0
+3,0,1
+4,1,1
+5,0,1
+6,0,0
+7,1,0
+8,0,0
+9,1,0
+10,0,0
+11,0,1
+12,1,1
+13,0,1
+14,0,0
+15,1,0
+16,0,0
+17,1,0
+18,0,0
+19,1,0
+20,0,0
+21,1,0
+22,0,0
+23,1,0
+24,0,0
+25,1,0
+26,1,1
+""";
+var rawBus = I2cCapture.Parse(addressCapture);
+Check(rawBus.Transfers is [{ Address:0x48, Read:false, Success:true, PartialBits:0, End:"Stop" }], "independent logic capture");
+Check(I2cCapture.Parse(addressCapture[..addressCapture.IndexOf("11,0,1",StringComparison.Ordinal)]).Transfers
+    is [{ Result:"Incomplete", End:"Truncated", PartialBits:3 }], "mid-byte truncation");
+Reject(()=>I2cCapture.Parse(addressCapture.Replace("3,0,1","3,2,1")));
+Reject(()=>I2cCapture.Parse(addressCapture.Replace("1,1,0","0,1,0")));
+Reject(()=>I2cCapture.Parse("time_us,scl,sda\n0,1,1\n1,0,0"));
+Reject(()=>I2cCapture.Parse("time_us,scl,sda\n0,1,1\n1,1,1"));
+var bus = new I2cSimulator();
+var devicesFound = bus.Scan(100);
+Check(devicesFound.Transfers.Count == 112 && devicesFound.Transfers.Where(t=>t.Success).Select(t=>t.Address)
+    .SequenceEqual(new[]{0x48,0x50}), "scan non-reserved addresses");
+bus.Clear();
+var sensor = bus.Read(0x48,0,2,100);
+Check(sensor.Transfers is [{ Hex:"00", End:"Restart", Restart:false },{ Read:true, Restart:true, Hex:"09 E6", Result:"Read complete" }],
+    "repeated START and normal final NACK");
+Check(sensor.Transfers[1].Wire == "91 ACK   09 ACK   E6 NACK","wire view includes address and direction");
+bus.Clear();
+var fast = bus.Read(0x48,0,2,400);
+Check(sensor.Transfers[1].DurationUs == 4*fast.Transfers[1].DurationUs,"simulated clock scale");
+Check(bus.Write(0x48,0,[0xFF],100).Transfers[^1].Result=="Data NACK","read-only register");
+Check(bus.Read(0x48,0,1,100).Transfers[^1].Hex=="09","read-only preserved");
+Check(bus.Read(0x48,15,1,100).Transfers[^1].Hex=="42","device ID");
+Check(bus.Write(0x48,2,[0x5C],400).Transfers[^1].Success && bus.Read(0x48,2,1,400).Transfers[^1].Hex=="5C","mode readback");
+Check(bus.Read(0x49,2,1,100).Transfers[^1].Result=="Address NACK","missing device");
+Reject(()=>bus.Read(7,0,1,100));
+Reject(()=>bus.Read(0x78,0,1,100));
+Reject(()=>bus.Write(0x50,0xFF,[1,2],100));
+Reject(()=>bus.Read(0x50,0,33,100));
+Reject(()=>bus.Scan(200));
+var allBytes = Enumerable.Range(0,256).Select(i=>(byte)i).ToArray();
+for(int offset=0;offset<256;offset+=32)
+{
+    bus.Write(0x50,offset,allBytes[offset..(offset+32)],100);
+    var captured=bus.Read(0x50,offset,32,400);
+    var reloaded=I2cCapture.Parse(captured.ToCsv());
+    Check(reloaded.Samples.SequenceEqual(captured.Samples) && reloaded.Transfers[^1].Bytes.Skip(1).Select(b=>b.Value)
+        .SequenceEqual(allBytes[offset..(offset+32)]),"CSV round trip and memory readback");
+}
+Click("Open I²C");
+var i2c=Control<I2cAnalyser>("I2cPage");
+T BusPart<T>(string name) where T:Control => i2c.FindControl<T>(name)!;
+var transfers=BusPart<ListBox>("Transfers");
+Check(i2c.IsVisible && transfers.ItemCount==2 && !home.IsVisible,"open I2C analyser");
+Capture(11);
+Click("Scan bus");
+Check(BusPart<TextBlock>("Discovery").Text!.Contains("0x50") && transfers.ItemCount == 2,"latest scan only");
+Check(I2cCapture.LogCsv(transfers.Items.Cast<I2cTransfer>()).Contains("0x50,Write,,A0 ACK,Stop,ACK"),"decoded scan CSV");
+BusPart<ComboBox>("AddressFilter").SelectedIndex = 0x50 + 1;
+Pump();
+Check(transfers.ItemCount == 1 && transfers.SelectedItem is I2cTransfer { Address:0x50 }, "filter I2C by address");
+Click("Clear log");
+Click("0x50   Memory");
+BusPart<TextBox>("Payload").Text="AB CD";
+Click("Write");
+BusPart<NumericUpDown>("Count").Value=2;
+Click("Read");
+Check(transfers.SelectedItem is I2cTransfer { Hex:"AB CD" },"UI register readback");
+BusPart<TextBox>("TargetAddress").Text="78";
+Click("Read");
+Check(transfers.ItemCount==3 && BusPart<TextBlock>("Status").Text!.Contains("7-bit"),"bad address preserves log");
+BusPart<TextBox>("TargetAddress").Text="60";
+Click("Read");
+BusPart<ComboBox>("Filter").SelectedIndex=4;
+Pump();
+Check(transfers.ItemCount==1 && transfers.SelectedItem is I2cTransfer { Result:"Address NACK" },"issue filter");
+BusPart<ComboBox>("Filter").SelectedIndex=0;
+Click("0x48   Thermometer");
+Click("Read");
+window.Width=930;
+window.Height=620;
+Pump();
+Capture(12);
+window.Width=1230;
+window.Height=820;
+Click("Tools");
 var ring = new ReceiveWindow();
 var bytes = Enumerable.Range(0, ReceiveWindow.Capacity * 2 + 23).Select(i => (byte)(i % 251)).ToArray();
 ring.Append(bytes.AsSpan(0,13));
@@ -436,6 +543,9 @@ Click("Replay trace");
 Click("Protocol configuration");
 Click("Live");
 Check(sim.Calls == 1 && sim.OpenConfig != null && sim.Writes.Count == previousWrites, "UART navigation preserves connection without replay TX");
+Click("Tools");
+Click("Open I²C");
+Check(transfers.ItemCount==6 && sim.OpenConfig != null && sim.Writes.Count==previousWrites, "I2C navigation preserves UART without sending");
 Click("Tools");
 sim.Buffer!.Append("Heartbeat: 124\r\n"u8);
 Click("Open UART");

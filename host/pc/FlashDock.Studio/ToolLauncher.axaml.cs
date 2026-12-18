@@ -11,6 +11,7 @@ public record ToolEntry(string Icon, string Title, string Description, string He
 public partial class ToolLauncher : UserControl
 {
     internal event Action? DevicesRequested;
+    internal event Action? I2cRequested;
 
     public ToolLauncher()
     {
@@ -19,7 +20,10 @@ public partial class ToolLauncher : UserControl
         {
             new("RX", "UART analyser", "Monitor live ports, review recordings and configure protocol decoders.",
                 "Choose Live to connect COM ports. Add a channel and choose Open in window to compare ports. Recording replays saved data locally. Protocol configuration lets you edit and check JSON. Repeat and armed replies continue while hidden. Disconnect to stop output and release the port.",
-                "Open UART", () => DevicesRequested?.Invoke())
+                "Open UART", () => DevicesRequested?.Invoke()),
+            new("I²C", "I²C analyser", "Decode SCL and SDA captures, scan a simulated bus and inspect register transfers.",
+                "Open an offline logic CSV or try the simulated thermometer and memory. Select a transfer to see the clock, data and acknowledgements. A final NACK from the controller ends a normal read. Simulation never connects to a board.",
+                "Open I²C", () => I2cRequested?.Invoke())
         };
     }
 

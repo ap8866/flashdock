@@ -1,12 +1,27 @@
 # FlashDock Studio
 
-Windows x64 desktop preview for multi-port UART analysis, recording, scheduled transmission, configurable replies and offline replay. The solution uses C# on .NET 10 and Avalonia 12.2.2. Recording and Protocol configuration work without a board. Linux and macOS have no builds or qualification yet.
+Windows x64 desktop preview for offline I²C analysis, multi-port UART analysis, recording, scheduled transmission, configurable replies and offline replay. The solution uses C# on .NET 10 and Avalonia 12.2.2. Recording and Protocol configuration work without a board. Linux and macOS have no builds or qualification yet.
 
 ## Run the preview
 
 Open `build/Studio-UART-win-x64/FlashDock.Studio.exe` from the repository root after publishing. Keep the executable with its supporting files. The folder is local build output and the app is unsigned.
 
-Choose **Open UART** in **Tools**. Switch between **Live**, **Recording** and **Protocol configuration** in the top bar. Live connections, recording, periodic sends and armed replies continue when you switch views. Disconnect first if you need all output stopped. Closing the main window ends every connection. Export offline work before closing.
+Choose **Open I²C** or **Open UART** in **Tools**. In UART, switch between **Live**, **Recording** and **Protocol configuration** in the top bar. Live connections, recording, periodic sends and armed replies continue when you switch views. Disconnect first if you need all output stopped. Closing the main window ends every connection. Export offline work before closing.
+
+### I²C analyser
+
+Choose **Tools → Open I²C**. The first example reads the virtual thermometer at 0x48. Both the simulator and CSV importer decode SCL and SDA logic levels. The analyser runs offline. Switching tools leaves any active UART sessions running.
+
+1. Click **Scan bus**. The simulator probes 112 seven-bit addresses from 0x08 through 0x77. **Last scan** shows the two responding devices. **All transfers** also includes probes that received an address NACK.
+2. Select **0x48 Thermometer** and **Read**. The first row writes register 00. The second starts with a repeated START and reads `09 E6`, or 25.34 °C. Register 0F holds the ID 42. Write one byte to register 02 to change the mode. Other writes receive a data NACK.
+3. Choose **0x50 Memory**. Set register 10, enter `AB CD`, click **Write**, set the read count to 2 and click **Read**. Expect `AB CD`. **Clear log** keeps the simulated register values. **Reset devices** restores the demo.
+4. Select a transfer to inspect its waveform and raw bytes including the address byte and ACK bits. Filter by address, direction or issues. The simulator offers 100 and 400 kHz, a one-byte register pointer and 1–32 data bytes per operation. The virtual clock is independent of PC time.
+
+**Save signals** exports every sample for **Open CSV**. **Save log** exports only the visible decoded transfers for a spreadsheet. Imported signals remain separate from the simulated log.
+
+The input is UTF-8 CSV with the header `time_us,scl,sda`. Each subsequent row contains an increasing timestamp in microseconds (decimal point), then clock and data levels of 0 or 1. Include idle before START. Capture edges separately. Changes on both lines in the same interval are ambiguous and rejected. Limit files to 4 MiB, 100,000 samples and 4,096 transfers.
+
+The decoder follows [NXP UM10204, Rev. 7.0 (1 October 2021), sections 3.1.4–3.1.11](https://www.nxp.com/docs/en/user-guide/UM10204.pdf). S marks START and Sr marks repeated START. A controller NACK on the final read byte is normal. Ten-bit prefixes are flagged without resolving the extended address. This preview does not sample dev kit pins, drive a physical bus or validate electrical timing.
 
 ### Live UART analyser
 
@@ -107,7 +122,7 @@ To produce the self-contained folder from host/pc, run
 dotnet publish FlashDock.Studio -c Release -r win-x64 --self-contained true --no-restore -o ../../build/Studio-UART-win-x64
 ~~~
 
-FlashDock.Core provides the parser and bounded replay model without UI references. FlashDock.Studio handles the desktop shell, storage pickers and virtualized results. FlashDock.Tests is an executable test harness with a nonzero exit on failure. It exercises the decoder, headless Skia rendering and UI state. Optional arguments after `--` give PNG output paths in order for the default and compact analyser, the default launcher and inspector, then the compact launcher and inspector, the default and compact UART views, the simulated reply view, signal plot and bench controls. These screenshots use synthetic data.
+FlashDock.Core provides the parser and bounded replay model without UI references. FlashDock.Studio handles the desktop shell, storage pickers and virtualized results. FlashDock.Tests is an executable test harness with a nonzero exit on failure. It exercises the decoder, headless Skia rendering and UI state. Optional arguments after `--` give PNG output paths in order for the default and compact analyser, the default launcher and inspector, then the compact launcher and inspector, the default and compact UART views, the simulated reply view, signal plot, bench controls and default and compact I²C views. These screenshots use synthetic data.
 
 By default the harness uses a simulated serial adapter and opens no physical port. To opt in to a receive-only demo test, set FLASHDOCK_TEST_PROBE_PORT for that run only to one or more comma-separated known ST-LINK or J-Link COM names. The harness opens the selected adapters concurrently with the demo defaults, checks sequential heartbeats and live decoding after initial buffering, verifies zero TX and disconnects. Confirm the adapter identity before testing. An initial burst of previously buffered messages can appear on connection. The test does not reset or flash either board.
 

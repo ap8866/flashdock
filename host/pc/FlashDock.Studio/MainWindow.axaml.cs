@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DevicesPage.EditorText = () => JsonEditor.Text ?? "";
+        ToolsPage.I2cRequested += () => Navigate(Page.I2c);
         ToolsPage.DevicesRequested += () => Navigate(Page.Devices);
         DevicesPage.BadgeChanged += text => SerialBadge.Text = text;
         Closed += (_, _) => DevicesPage.Shutdown();
@@ -32,7 +33,7 @@ public partial class MainWindow : Window
         Navigate(Page.Tools);
     }
 
-    private enum Page { Tools, Devices, Recording, Inspector }
+    private enum Page { Tools, Devices, Recording, Inspector, I2c }
 
     private void LiveClick(object? sender, RoutedEventArgs e) => Navigate(Page.Devices);
     private void RecordingClick(object? sender, RoutedEventArgs e) => Navigate(Page.Recording);
@@ -45,18 +46,20 @@ public partial class MainWindow : Window
         bool home = page == Page.Tools, inspect = page == Page.Inspector, devices = page == Page.Devices;
         DevicesPage.SetPageVisible(devices);
         HomeTab.Classes.Set("selected", home);
-        UartNav.IsVisible = !home;
+        bool i2c = page == Page.I2c;
+        I2cHeading.IsVisible = I2cPage.IsVisible = i2c;
+        UartNav.IsVisible = !home && !i2c;
         LiveTab.Classes.Set("selected", devices);
         RecordingTab.Classes.Set("selected", page == Page.Recording);
         ProtocolTab.Classes.Set("selected", inspect);
-        Title = home ? "FlashDock Studio  •  Tools" : "FlashDock Studio  •  UART analyser";
+        Title = "FlashDock Studio  •  " + (home ? "Tools" : i2c ? "I²C analyser" : "UART analyser");
         ToolsPage.IsVisible = HomeHint.IsVisible = home;
-        Workbench.IsVisible = Status.IsVisible = !home && !devices;
+        Workbench.IsVisible = Status.IsVisible = inspect || page == Page.Recording;
         Active.IsVisible = !inspect;
         Inspector.IsVisible = DraftActions.IsVisible = inspect;
         Analysis.IsVisible = ReplayActions.IsVisible = !inspect;
         if (inspect) ValidateDraft();
-        else if (!home && !devices && current != null)
+        else if (page == Page.Recording && current != null)
             Notice(JsonEditor.Text != current.Definition.Json || Trace.Text != current.Input
                 ? "Unapplied changes. Results and exports still use the last replay."
                 : "Local replay only. Block numbers mark decoding order. Export includes both directions.");

@@ -1,0 +1,126 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:FlashDock.Studio" xmlns:core="using:FlashDock.Core"
+             x:Class="FlashDock.Studio.I2cAnalyser">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="18,12" RowSpacing="10">
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
+      <ComboBox Name="SourceMode" SelectionChanged="SourceChanged" MinWidth="170" AutomationProperties.Name="Bus source">
+        <ComboBoxItem Content="Simulated bus"/>
+        <ComboBoxItem Content="Logic capture"/>
+      </ComboBox>
+      <TextBlock Name="SourceInfo" Grid.Column="1" Classes="hint" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+      <Button Grid.Column="2" Content="Open CSV" Click="OpenCsv"/>
+      <Button Grid.Column="3" Name="Export" Content="Save signals" Click="SaveCsv" ToolTip.Tip="Save all raw logic samples for re-import"/>
+      <Button Grid.Column="4" Name="ExportLog" Content="Save log" Click="SaveCsv" ToolTip.Tip="Save visible decoded transfers for a spreadsheet"/>
+    </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="268,*" ColumnSpacing="12">
+      <Border Classes="card" Padding="14">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="8" Margin="0,0,9,0">
+            <StackPanel Name="Controller" Spacing="8">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="heading" Text="Controller"/>
+                <ComboBox Grid.Column="1" Name="Speed" SelectedIndex="0" AutomationProperties.Name="Clock frequency">
+                  <ComboBoxItem Content="100 kHz"/>
+                  <ComboBoxItem Content="400 kHz"/>
+                </ComboBox>
+              </Grid>
+              <Button Content="Scan bus" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="Scan"/>
+              <TextBlock Classes="hint" Name="Discovery" Text="Scan 0x08–0x77 to find devices."/>
+              <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="5">
+                <TextBlock Text="Address (hex)"/>
+                <TextBlock Grid.Column="1" Text="Register (hex)"/>
+                <TextBox Grid.Row="1" Name="TargetAddress" Text="48" MaxLength="4" AutomationProperties.Name="7-bit address in hex"/>
+                <TextBox Grid.Row="1" Grid.Column="1" Name="Register" Text="00" MaxLength="4" AutomationProperties.Name="Register in hex"/>
+              </Grid>
+              <TextBlock Text="Bytes to read"/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <NumericUpDown Name="Count" Value="2" Minimum="1" Maximum="32" FormatString="0" AutomationProperties.Name="Read length"/>
+                <Button Grid.Column="1" Classes="primary" Click="Read" Content="Read"/>
+              </Grid>
+              <TextBlock Text="Write data (hex)"/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Name="Payload" Text="01" MaxLength="95" AutomationProperties.Name="I2C write bytes"/>
+                <Button Grid.Column="1" Click="Write" Content="Write"/>
+              </Grid>
+              <Border Height="1" Background="#DFE7EC" Margin="0,6"/>
+              <TextBlock Classes="heading" Text="Virtual devices"/>
+              <Button Click="Sensor" Content="0x48   Thermometer"/>
+              <TextBlock Classes="hint" Text="00–01 temperature · 02 writable mode · 0F device ID"/>
+              <Button Click="Memory" Content="0x50   Memory"/>
+              <TextBlock Classes="hint" Text="256 writable bytes. Read 00–08 to see the initial text."/>
+              <Button Content="Reset devices" ToolTip.Tip="Clear simulated data and restore the demo register values" Click="ResetBus"/>
+            </StackPanel>
+            <StackPanel Name="FileHelp" Spacing="10" IsVisible="False">
+              <TextBlock Classes="heading" Text="Logic capture"/>
+              <TextBlock Classes="hint" Text="Open a CSV of sampled logic levels. Use microseconds and include the idle bus before START."/>
+              <SelectableTextBlock FontFamily="Consolas" Text="time_us,scl,sda&#10;0,1,1&#10;2.5,1,0&#10;5,0,0"/>
+              <TextBlock Classes="hint" Text="Capture each edge separately. Limit 4 MiB and 100,000 samples. Only 7-bit addressing is decoded."/>
+              <TextBlock Classes="hint" Text="S = START    Sr = repeated START. A final NACK ends a normal read."/>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="10">
+        <Border Classes="card" Padding="14">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+              <TextBlock Classes="heading" Text="Transfers"/>
+              <ComboBox Grid.Column="1" Name="AddressFilter" SelectionChanged="FilterChanged" AutomationProperties.Name="Address filter" MaxDropDownHeight="250"/>
+              <ComboBox Grid.Column="2" Name="Filter" SelectionChanged="FilterChanged" AutomationProperties.Name="Transfer filter">
+                <ComboBoxItem Content="All transfers"/>
+                <ComboBoxItem Content="Successful"/>
+                <ComboBoxItem Content="Reads"/>
+                <ComboBoxItem Content="Writes"/>
+                <ComboBoxItem Content="Issues"/>
+                <ComboBoxItem Name="ScanFilter" Content="Last scan" IsVisible="False"/>
+              </ComboBox>
+              <Button Grid.Column="3" Name="ClearButton" Content="Clear log" Click="Clear"/>
+            </Grid>
+            <Border Grid.Row="1" Background="#ECF3F8" CornerRadius="5" Padding="8,6">
+              <Grid ColumnDefinitions="96,34,72,60,*,125">
+                <TextBlock Text="Time (µs)"/><TextBlock Grid.Column="1" Text="Bus"/>
+                <TextBlock Grid.Column="2" Text="Address"/><TextBlock Grid.Column="3" Text="R/W"/>
+                <TextBlock Grid.Column="4" Text="Data (hex)"/><TextBlock Grid.Column="5" Text="Result"/>
+              </Grid>
+            </Border>
+            <ListBox Grid.Row="2" Name="Transfers" Background="Transparent" BorderThickness="0" SelectionChanged="SelectTransfer"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="I2C transfers">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="core:I2cTransfer">
+                  <Grid ColumnDefinitions="96,34,72,60,*,125" Margin="8,7">
+                    <TextBlock Text="{Binding Time}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Start}"/>
+                    <TextBlock Grid.Column="2" FontFamily="Consolas" Text="{Binding AddressHex}"/>
+                    <TextBlock Grid.Column="3" Text="{Binding Direction}"/>
+                    <TextBlock Grid.Column="4" FontFamily="Consolas" Text="{Binding Hex}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Grid.Column="5" Text="{Binding Result}"/>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Grid.Row="3" Classes="hint" Name="Summary"/>
+          </Grid>
+        </Border>
+        <Border Grid.Row="1" Classes="card" Padding="14">
+          <Grid RowDefinitions="Auto,82,Auto" RowSpacing="7">
+            <TextBlock Name="Detail" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <Border Grid.Row="1" Background="#10283F" CornerRadius="6" Padding="10,4">
+              <Grid ColumnDefinitions="42,*">
+                <StackPanel Spacing="19" VerticalAlignment="Center">
+                  <TextBlock Text="SCL" Foreground="#68E7C8"/>
+                  <TextBlock Text="SDA" Foreground="#8DCBFF"/>
+                </StackPanel>
+                <local:I2cWaveform Name="Wave" Grid.Column="1"/>
+              </Grid>
+            </Border>
+            <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+              <SelectableTextBlock Name="Wire" FontFamily="Consolas" Foreground="#145466" MinHeight="20"/>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+    <TextBlock Name="Status" Grid.Row="2" Classes="hint" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+  </Grid>
+</UserControl>

@@ -14,6 +14,7 @@
         <TextBlock Grid.Column="1" Margin="12,0,20,0" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="White" FontSize="20" Text="FlashDock Studio"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <Button Classes="nav" Name="HomeTab" Content="Tools" Click="HomeClick"/>
+          <TextBlock Name="I2cHeading" Text="/  I²C analyser" Foreground="#C9DDE9" VerticalAlignment="Center" IsVisible="False"/>
           <StackPanel Name="UartNav" Orientation="Horizontal" Spacing="4" IsVisible="False">
             <TextBlock Text="/  UART" Foreground="#C9DDE9" VerticalAlignment="Center" Margin="0,0,8,0"/>
             <Button Name="LiveTab" Classes="nav" Content="Live" Click="LiveClick"/>
@@ -26,6 +27,7 @@
         </Border>
       </Grid>
     </Border>
+    <local:I2cAnalyser Name="I2cPage" Grid.Row="1" IsVisible="False"/>
     <local:UartWorkspace Name="DevicesPage" Grid.Row="1" IsVisible="False"/>
     <local:ToolLauncher Grid.Row="1" Name="ToolsPage"/>
     <Grid Name="Workbench" IsVisible="False" Grid.Row="1" Margin="20,18,20,10" ColumnDefinitions="34*,16,66*">
