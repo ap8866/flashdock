@@ -22,10 +22,29 @@ Incoming frames with a bad checksum, unsupported command or invalid size receive
 | 04 Counter | One byte | Same byte, with response opcode 84 |
 | 05 Apply RX | STM32 only, one profile byte | Applied profile or FF on failure |
 | 06 Read RX | STM32 only, empty | Current profile from register checks or FF for inconsistent settings |
+| 07 Device status | Empty, firmware 0.2.0 onward | 20-byte snapshot, no changes to outputs or monitor lease |
 
 LPUART1 profiles are 00 off, 01 receive-only at 9600, 02 receive-only at 115200. Both rates use 8N1. The ten-second lease starts on application. Readback does not extend it. The debugger link remains at 115200. This experiment configures the peripheral without exposing received pin data to Studio. No external pin connection or electrical performance is qualified.
 
+## Device status payload
+
+| Byte offset | Meaning |
+|---|---|
+| 0, 1 | Board ID and bench protocol version, same as Identify |
+| 2–4 | Firmware major, minor and patch as individual bytes |
+| 5 | Supported commands. Bit 0 represents command 01, bit 6 represents 07. STM32 reports 7F and Nordic 4F. |
+| 6 | Maximum bench payload in bytes, currently 32 |
+| 7 | Monitor profile, FF on inconsistent register settings, FE when unavailable |
+| 8–11 | Millisecond tick at processing time |
+| 12–15 | Malformed frames observed since startup |
+| 16–19 | Console receive recovery events since startup |
+
+The final three fields are unsigned little-endian 32-bit values and wrap modulo 2³². Tick time is local to each board and wraps after about 49.7 days. A length over 32, failed checksum or incomplete frame expiring on a subsequent byte counts once. Noise before a header and well-framed unsupported commands do not count. STM32 counts console fault recoveries. Nordic counts receive queue overflow recoveries. Each recovery can discard multiple bytes. These counters do not measure all losses.
+
 ## Golden vectors
+
+- Request status with sequence 03 using `A5 07 03 00 A1`. At tick 0x12345678 with zero counters and STM32 profile 02, expect `A5 87 03 14 01 01 00 02 00 7F 20 02 78 56 34 12 00 00 00 00 00 00 00 00 62`.
+- For the same tick and counters on Nordic, expect `A5 87 03 14 02 01 00 02 00 4F 20 FE 78 56 34 12 00 00 00 00 00 00 00 00 AD`.
 
 - Identify with sequence 07 sends `A5 01 07 00 A3`. Expect `A5 81 07 02 01 01 21` on STM32 and `A5 81 07 02 02 01 22` on nRF5340.
 - `A5 83 10 01 01 36` is a valid STM32 challenge response. An armed, freshly reset rule generates `A5 04 10 01 00 B0` after a requested 150 ms. Expect `A5 84 10 01 00 30`.

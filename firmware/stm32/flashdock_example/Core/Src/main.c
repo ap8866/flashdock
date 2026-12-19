@@ -242,7 +242,7 @@ int main(void)
       HAL_UART_AbortReceive(&hcom_uart[COM1]);
       __HAL_UART_CLEAR_OREFLAG(&hcom_uart[COM1]);
       __HAL_UART_SEND_REQ(&hcom_uart[COM1], UART_RXDATA_FLUSH_REQUEST);
-      parser.used = 0U;
+      bench_rx_reset(&parser);
       rx_tail = rx_head;
       rx_fault = 0U;
       if (HAL_UART_Receive_IT(&hcom_uart[COM1], &rx_byte, 1U) != HAL_OK) Error_Handler();

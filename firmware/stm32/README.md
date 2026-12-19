@@ -5,7 +5,7 @@
 3. For an authorized test, connect the Nucleo's ST-LINK port CN1. Choose ST-LINK over SWD, check the board identity, set a breakpoint in main and launch Debug. This can program the device. Resume to run. Use the ST-LINK virtual COM port at 115200 8N1, no flow control. Reset with the terminal open.
 
 ~~~text
-FlashDock NUCLEO-H563ZI v0.1.0 READY
+FlashDock NUCLEO-H563ZI v0.2.0 READY
 Heartbeat: 0
 Heartbeat: 1
 Button pressed

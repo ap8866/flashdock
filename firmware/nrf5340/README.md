@@ -7,7 +7,7 @@
 5. Open the interface MCU virtual serial port at 115200 8N1, no flow control. Try the other DK COM port if silent. Reset with the terminal open.
 
 ~~~text
-FlashDock nRF5340DK cpuapp v0.1.0 READY
+FlashDock nRF5340DK cpuapp v0.2.0 READY
 Heartbeat: 0
 Heartbeat: 1
 Button pressed

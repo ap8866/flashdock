@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <string.h>
+#include "bringup.h"
 
 /* One outstanding command per debugger UART. Parser and output are main-loop owned. */
 #define BENCH_PAYLOAD 32U
@@ -10,7 +11,23 @@ struct bench_parser {
     uint8_t bytes[BENCH_SIZE];
     uint8_t used;
     uint32_t last_ms;
+    uint32_t malformed;
+    uint32_t rx_resets;
 };
+
+/* Main loop only. Count recovery events, not individual bytes lost. */
+static inline void bench_rx_reset(struct bench_parser *p)
+{
+    p->used = 0U;
+    ++p->rx_resets;
+}
+
+static inline void bench_put_u32(uint8_t *dst, uint32_t value)
+{
+    for (uint8_t i = 0; i < 4U; ++i) {
+        dst[i] = (uint8_t)(value >> (8U * i));
+    }
+}
 
 static inline uint8_t bench_xor(const uint8_t *data, uint8_t n)
 {
@@ -27,7 +44,8 @@ static inline uint8_t bench_push(struct bench_parser *p, uint8_t b, uint32_t now
                                  uint8_t board, uint8_t (*configure_rx)(uint8_t),
                                  uint8_t out[BENCH_SIZE])
 {
-    if ((uint32_t)(now_ms - p->last_ms) > 200U) {
+    if (p->used && (uint32_t)(now_ms - p->last_ms) > 200U) {
+        ++p->malformed;
         p->used = 0;
     }
     p->last_ms = now_ms;
@@ -41,6 +59,7 @@ static inline uint8_t bench_push(struct bench_parser *p, uint8_t b, uint32_t now
     }
     uint8_t n = in[3];
     if (n > BENCH_PAYLOAD) {
+        ++p->malformed;
         p->used = 0;
         return 0;
     }
@@ -49,6 +68,7 @@ static inline uint8_t bench_push(struct bench_parser *p, uint8_t b, uint32_t now
     }
     p->used = 0;
     if (bench_xor(in, n + 5U) != 0U) {
+        ++p->malformed;
         return 0;
     }
 
@@ -69,6 +89,20 @@ static inline uint8_t bench_push(struct bench_parser *p, uint8_t b, uint32_t now
         out[4] = configure_rx(0xFEU); /* Read current profile without renewing. */
     } else if (in[1] == 5U && n == 1U && in[4] <= 2U && configure_rx != NULL) {
         out[4] = configure_rx(in[4]);
+    } else if (in[1] == 7U && n == 0U) {
+        /* Fixed snapshot. Bit (command - 1) advertises a bench command. */
+        n = 20U;
+        out[4] = board;
+        out[5] = 1U;
+        out[6] = FLASHDOCK_MAJOR;
+        out[7] = FLASHDOCK_MINOR;
+        out[8] = FLASHDOCK_PATCH;
+        out[9] = configure_rx != NULL ? 0x7FU : 0x4FU;
+        out[10] = BENCH_PAYLOAD;
+        out[11] = configure_rx != NULL ? configure_rx(0xFEU) : 0xFEU;
+        bench_put_u32(out + 12, now_ms);
+        bench_put_u32(out + 16, p->malformed);
+        bench_put_u32(out + 20, p->rx_resets);
     } else {
         return 0;
     }

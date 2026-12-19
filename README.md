@@ -4,7 +4,7 @@
 
 Independent development-board bring-up for a portable embedded engineering tool. Both firmware images blink a status LED at 1 Hz, print a numbered heartbeat and toggle a second LED on a debounced button press. No target, inter-board link, radio service or external power is required.
 
-Both kits also support [binary UART test commands](protocol/uart-bench.md) and the [Studio bench workflow](host/pc/README.md#verify-the-dev-kits) over their onboard debugger USB ports.
+Bench firmware 0.2.0 adds a read-only device status snapshot on both kits. Use **Read device status** after identifying a kit in Studio. Both kits also support [binary UART test commands](protocol/uart-bench.md) and the [Studio bench workflow](host/pc/README.md#verify-the-dev-kits) over their onboard debugger USB ports.
 
 A separate [nRF5340 DK BLE advertising observer](firmware/ble_observer/README.md) provides a passive capture path for Studio. It requires its own dual-core build and is pending physical verification.
 

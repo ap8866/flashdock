@@ -68,7 +68,7 @@ int main(void)
         }
         if (atomic_clear(&overflow)) {
             k_msgq_purge(&rx_queue);
-            parser.used = 0;
+            bench_rx_reset(&parser);
         }
         uint8_t value;
         for (uint8_t i = 0; i < 64U && !atomic_get(&overflow) &&
