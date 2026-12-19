@@ -190,4 +190,6 @@ FlashDock.Core provides the parser and bounded replay model without UI reference
 
 By default the harness uses a simulated serial adapter and opens no physical port. The software stream tests use temporary IPv4 loopback UDP sockets. To opt in to a receive-only demo test, set FLASHDOCK_TEST_PROBE_PORT for that run only to one or more comma-separated known ST-LINK or J-Link COM names. The harness opens the selected adapters concurrently with the demo defaults, checks sequential heartbeats and live decoding after initial buffering, verifies zero TX and disconnects. Confirm the adapter identity before testing. An initial burst of previously buffered messages can appear on connection. The test does not reset or flash either board.
 
+For a separate **active GPIO test** on isolated kits running bench 0.3.0, leave FLASHDOCK_TEST_PROBE_PORT unset and supply the confirmed debugger COM names in FLASHDOCK_TEST_GPIO_PORTS for one run only. After checking receive-only heartbeats, this sends Identify, status, GPIO queries and a two-second onboard LED pulse to each selected kit. It checks readback and expiry, then disconnects. Never select unrelated equipment.
+
 Dependencies are recorded in the per-project NuGet lock files. Restore needs NuGet access or a populated package cache. Review third-party terms before distribution.

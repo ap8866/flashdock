@@ -917,8 +917,11 @@ Click("Restore dev kit defaults");
 Check((int)Part<ComboBox>("Baud").SelectedItem! == 115200, "restore defaults");
 Click("Tools");
 
-// Optional RX only. Names must explicitly identify each physical debugger VCOM to test.
-if (Environment.GetEnvironmentVariable("FLASHDOCK_TEST_PROBE_PORT") is { Length: > 0 } requested)
+// Keep the existing probe test receive-only. Hardware GPIO TX requires a separate explicit opt-in.
+var passivePorts = Environment.GetEnvironmentVariable("FLASHDOCK_TEST_PROBE_PORT");
+var gpioPorts = Environment.GetEnvironmentVariable("FLASHDOCK_TEST_GPIO_PORTS");
+if (passivePorts != null && gpioPorts != null) throw new InvalidOperationException("Choose one fixture mode.");
+if ((passivePorts ?? gpioPorts) is { Length: > 0 } requested)
 {
     var names = requested.Split(',', StringSplitOptions.TrimEntries);
     devices.Backend = new SerialBackend();
@@ -971,6 +974,42 @@ if (Environment.GetEnvironmentVariable("FLASHDOCK_TEST_PROBE_PORT") is { Length:
             Check(events.Split("RX   Heartbeat").Length >= 4 &&
                 channel.FindControl<TextBlock>("Counter")!.Text!.Contains("TX 0 B"), "live RX only");
             Console.WriteLine($"{names[i]} received {seen.Length} heartbeats {seen.First()} to {seen.Last()}, decoded live, zero TX");
+        }
+        if (gpioPorts != null)
+        {
+            var monitors = new List<GpioMonitor>();
+            for (int i = 0; i < names.Length; i++)
+            {
+                channels.SelectedIndex = i;
+                Pump();
+                var channel = workspace.Selected;
+                Check(channel.FindControl<StackPanel>("BenchPanel")!.IsEffectivelyVisible, "supported debugger VCOM");
+                Click("Identify");
+                WaitFor(() => channel.FindControl<StackPanel>("BenchActions")!.IsVisible, "kit identity");
+                Click("Read device status");
+                var detail = channel.FindControl<TextBlock>("BenchStatus")!;
+                WaitFor(() => detail.Text!.Contains("GPIO available"), "kit capability");
+                Console.WriteLine(detail.Text);
+                Click("Open GPIO monitor");
+                WaitFor(() => channel.GpioView is { Samples: >= 2 }, "live GPIO");
+                monitors.Add(channel.GpioView!);
+            }
+            foreach (var view in monitors) Click("Pulse LED · 2 s", view);
+            WaitFor(() => monitors.All(v => (v.State & 16) != 0), "both indicator readbacks on");
+            int[] counts = monitors.Select(v => v.Samples).ToArray();
+            WaitFor(() => monitors.All(v => (v.State & 16) == 0), "firmware pulse expiry");
+            for (int i = 0; i < monitors.Count; i++)
+            {
+                var view = monitors[i];
+                Check(view.IsVisible && view.Samples >= counts[i] + 5, "continuous hardware sampling");
+                Console.WriteLine($"{view.Title} · {view.Samples} samples, pulse on then off");
+                if (args.Length > 21+i)
+                {
+                    using var shot = view.CaptureRenderedFrame() ?? throw new Exception("Missing GPIO window");
+                    shot.Save(args[21+i], new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                }
+                view.Close();
+            }
         }
     }
     finally
