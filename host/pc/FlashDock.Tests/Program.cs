@@ -1088,11 +1088,52 @@ WaitFor(()=>sim.Writes.Count == beforeBench + 2,"explicit RX configuration");
 Check(sim.Writes.Last().SequenceEqual(new byte[]{0xA5,5,2,1,2,0xA1}),"RX profile packet");
 sim.Buffer.Append([0xA5,0x85,2,1,2,0x21]);
 WaitFor(()=>Part<TextBlock>("BenchStatus").Text!.Contains("115200"),"profile acknowledgement");
+Click("Read device status");
+WaitFor(()=>sim.Writes.Count == beforeBench + 3,"explicit status request");
+Check(sim.Writes.Last().SequenceEqual(new byte[]{0xA5,7,3,0,0xA1}),"status request bytes");
+var stmStatus = Convert.FromHexString("A587031401010002007F200278563412000000000000000062");
+var nrfStatus = Convert.FromHexString("A587031402010002004F20FE785634120000000000000000AD");
+sim.Buffer.Append(stmStatus[..10]);
+sim.Buffer.Append(stmStatus[10..]);
+WaitFor(()=>Part<TextBlock>("BenchStatus").Text!.Contains("305419 s up"),"status uptime");
+Check(Part<TextBlock>("BenchStatus").Text!.Contains("RX 115200"),"status monitor");
+Check(BenchClient.DescribeStatus(nrfStatus[4..^1],false).Contains("nRF5340 v0.2.0"),"Nordic status");
+foreach (byte[] invalidStatus in new[]{ nrfStatus[4..^1], stmStatus[4..^2], stmStatus[4..^1] })
+{
+    if (invalidStatus.Length==20 && invalidStatus[0]==1) invalidStatus[7]=3;
+    try { BenchClient.DescribeStatus(invalidStatus,true); throw new Exception("Invalid status accepted"); }
+    catch (InvalidDataException) { Check(true,"reject invalid status"); }
+}
 Capture(10);
 Click("Read RX settings");
-WaitFor(()=>sim.Writes.Count == beforeBench + 3,"read profile");
+WaitFor(()=>sim.Writes.Count == beforeBench + 4,"read profile");
 Click("Disconnect");
 WaitFor(()=>sim.OpenConfig == null && connect.Content?.ToString()=="Connect","cancel pending device request");
+sim.Ports = [new PortInfo("COM42","Test J-Link",@"USB\VID_1366&PID_1051&MI_02\simulated")];
+RefreshPorts();
+ports.SelectedIndex = 0;
+int beforeNordic = sim.Writes.Count;
+Click("Connect");
+WaitFor(()=>Part<StackPanel>("BenchPanel").IsVisible,"Nordic bench");
+Click("Identify");
+WaitFor(()=>sim.Writes.Count==beforeNordic+1,"Nordic identify request");
+sim.Buffer!.Append(BenchClient.Packet(0x81,1,[2,1]));
+WaitFor(()=>Part<StackPanel>("BenchActions").IsVisible,"Nordic identity");
+Check(!Part<StackPanel>("MonitorOptions").IsVisible,"no target controls on Nordic");
+Click("Read device status");
+WaitFor(()=>sim.Writes.Count==beforeNordic+2,"Nordic status request");
+Check(sim.Writes.Last().SequenceEqual(BenchClient.Packet(7,2,[])),"Nordic status sequence");
+var nordicPayload=nrfStatus[4..^1];
+nordicPayload[12]=7;
+nordicPayload[17]=1;
+var nordicReply=BenchClient.Packet(0x87,2,nordicPayload);
+var corruptReply=nordicReply.ToArray();
+corruptReply[^1]^=1;
+sim.Buffer.Append(corruptReply);
+sim.Buffer.Append(nordicReply);
+WaitFor(()=>Part<TextBlock>("BenchStatus").Text!.Contains("Malformed 7 · RX resets 256"),"Nordic status recovery and counters");
+Click("Disconnect");
+WaitFor(()=>sim.OpenConfig==null && connect.Content?.ToString()=="Connect","Nordic release");
 sim.Ports = [SimulatedSerial.Probe];
 RefreshPorts();
 ports.SelectedIndex = 0;

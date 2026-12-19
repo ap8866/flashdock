@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using FlashDock.Core;
 
 namespace FlashDock.Studio.Serial;
@@ -17,6 +18,25 @@ internal sealed class BenchClient
         byte[] bytes = [0xA5, command, id, (byte)payload.Length, ..payload, 0];
         bytes[^1] = FrameReader.Xor8(bytes);
         return bytes;
+    }
+
+    internal static string DescribeStatus(ReadOnlySpan<byte> data, bool stm)
+    {
+        if (data.Length != 20 || data[0] != (stm ? 1 : 2) || data[1] != 1 ||
+            data[5] != (stm ? 0x7F : 0x4F) || data[6] != 32 ||
+            (stm ? data[7] is not (0 or 1 or 2 or 0xFF) : data[7] != 0xFE))
+            throw new InvalidDataException("Unexpected status. Check the board and firmware version.");
+
+        uint uptime = BinaryPrimitives.ReadUInt32LittleEndian(data[8..]);
+        uint malformed = BinaryPrimitives.ReadUInt32LittleEndian(data[12..]);
+        uint resets = BinaryPrimitives.ReadUInt32LittleEndian(data[16..]);
+        string monitor = data[7] switch
+        {
+            0 => "LPUART1 off", 1 => "LPUART1 RX 9600", 2 => "LPUART1 RX 115200",
+            0xFF => "LPUART1 configuration fault", _ => "Bench only"
+        };
+        return $"{(stm ? "STM32H563" : "nRF5340")} v{data[2]}.{data[3]}.{data[4]} · {uptime/1000} s up\n" +
+            $"Echo, challenge, counter · {data[6]} B max\n{monitor}\nMalformed {malformed} · RX resets {resets}";
     }
 
     internal async Task<byte[]> Request(ReceiveWindow buffer, byte command, byte[] payload, CancellationToken stop)

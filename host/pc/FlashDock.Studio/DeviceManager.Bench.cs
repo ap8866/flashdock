@@ -15,6 +15,7 @@ public partial class DeviceManager
     {
         if (!Ready || !BenchPanel.IsVisible || !BenchPanel.IsEnabled ||
             sender is not Button button || !byte.TryParse(button.Tag?.ToString(), out byte command)) return;
+        if (command != 1 && !BenchActions.IsVisible) return;
         if (command is 5 or 6 && !MonitorOptions.IsVisible) return;
         var session = owner!;
         if (command == 1)
@@ -51,6 +52,7 @@ public partial class DeviceManager
                     $"RX acknowledged at {(payload[0] == 1 ? 9600 : 115200)} baud for 10 s.",
                 6 when response is [0] => "Readback · LPUART1 off.",
                 6 when response is [1 or 2] => $"Readback · RX only at {(response[0] == 1 ? 9600 : 115200)} baud.",
+                7 => Serial.BenchClient.DescribeStatus(response, MonitorOptions.IsVisible),
                 _ => "Unexpected response. Check the terminal."
             };
         }
@@ -58,7 +60,9 @@ public partial class DeviceManager
         catch (Exception ex)
         {
             if (owner == session) BenchStatus.Text = ex is TimeoutException
-                ? "No matching reply. Check firmware and port." : ex.Message;
+                ? command == 7 ? "No status reply. Check the port and use bench firmware v0.2.0 or later."
+                    : "No matching reply. Check firmware and port."
+                : ex.Message;
         }
         finally { if (owner == session) BenchPanel.IsEnabled = true; }
     }

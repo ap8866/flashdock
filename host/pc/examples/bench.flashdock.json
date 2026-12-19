@@ -106,6 +106,22 @@
           "offset": 3
         }
       ]
+    },
+    {
+      "name": "Device status",
+      "pattern": "A5 87 ?? ??",
+      "fields": [
+        {
+          "name": "Sequence",
+          "type": "u8",
+          "offset": 2
+        },
+        {
+          "name": "Length",
+          "type": "u8",
+          "offset": 3
+        }
+      ]
     }
   ]
 }

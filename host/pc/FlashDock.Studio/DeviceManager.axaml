@@ -55,6 +55,7 @@
                   <Button Content="Echo test" Click="BenchClick" Tag="2" Margin="0,0,6,0"/>
                   <Button Content="Challenge" Click="BenchClick" Tag="3"/>
                 </WrapPanel>
+                <Button Content="Read device status" Click="BenchClick" Tag="7"/>
                 <StackPanel Name="MonitorOptions" IsVisible="False" Spacing="4">
                   <TextBlock Classes="hint" Text="LPUART1 · receive only · 8N1 · 10 s"/>
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
