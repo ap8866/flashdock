@@ -13,7 +13,19 @@ struct bench_parser {
     uint32_t last_ms;
     uint32_t malformed;
     uint32_t rx_resets;
+    /* Callback samples the board and optionally pulses its onboard indicator. */
+    uint8_t (*gpio)(bool pulse);
+    bool pulse_active;
+    uint32_t pulse_ms;
 };
+
+/* Service even if the host disconnects. No header output is controlled. */
+static inline bool bench_pulse_expired(struct bench_parser *p, uint32_t now_ms)
+{
+    if (!p->pulse_active || (uint32_t)(now_ms - p->pulse_ms) < 2000U) return false;
+    p->pulse_active = false;
+    return true;
+}
 
 /* Main loop only. Count recovery events, not individual bytes lost. */
 static inline void bench_rx_reset(struct bench_parser *p)
@@ -98,11 +110,23 @@ static inline uint8_t bench_push(struct bench_parser *p, uint8_t b, uint32_t now
         out[7] = FLASHDOCK_MINOR;
         out[8] = FLASHDOCK_PATCH;
         out[9] = configure_rx != NULL ? 0x7FU : 0x4FU;
+        if (p->gpio != NULL) out[9] |= 0x80U;
         out[10] = BENCH_PAYLOAD;
         out[11] = configure_rx != NULL ? configure_rx(0xFEU) : 0xFEU;
         bench_put_u32(out + 12, now_ms);
         bench_put_u32(out + 16, p->malformed);
         bench_put_u32(out + 20, p->rx_resets);
+    } else if (in[1] == 8U && p->gpio != NULL &&
+               (n == 0U || (n == 1U && in[4] == 1U))) {
+        bool pulse = n == 1U;
+        if (pulse) {
+            p->pulse_ms = now_ms;
+            p->pulse_active = true;
+        }
+        n = 6U;
+        out[4] = board;
+        out[5] = p->gpio(pulse);
+        bench_put_u32(out + 6, now_ms);
     } else {
         return 0;
     }

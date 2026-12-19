@@ -17,17 +17,19 @@ static uint8_t query(struct bench_parser *p, uint8_t board, uint32_t now, uint8_
     return bench_push(p, request[4], now, board, board == 1 ? configure : NULL, out);
 }
 
+static uint8_t sample(bool pulse);
+
 static void test_status(void)
 {
-    struct bench_parser p = {0};
+    struct bench_parser p = {.gpio = sample};
     uint8_t out[BENCH_SIZE];
     const uint8_t stm[] = {
-        0xA5, 0x87, 3, 20, 1, 1, 0, 2, 0, 0x7F, 32, 2,
-        0x78, 0x56, 0x34, 0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0x62
+        0xA5, 0x87, 3, 20, 1, 1, 0, 3, 0, 0xFF, 32, 2,
+        0x78, 0x56, 0x34, 0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0xE3
     };
     const uint8_t nrf[] = {
-        0xA5, 0x87, 3, 20, 2, 1, 0, 2, 0, 0x4F, 32, 0xFE,
-        0x78, 0x56, 0x34, 0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0xAD
+        0xA5, 0x87, 3, 20, 2, 1, 0, 3, 0, 0xCF, 32, 0xFE,
+        0x78, 0x56, 0x34, 0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0x2C
     };
     applied = 2;
     assert(query(&p, 1, 0x12345678, out) == sizeof(stm));
@@ -48,6 +50,42 @@ static void test_status(void)
     bench_rx_reset(&p);
     assert(query(&p, 1, 103, out) == 25 && out[16] == 3 && out[20] == 1);
     assert(applied == 2 && !bench_xor(out, 25));
+}
+
+static unsigned pulses;
+static uint8_t sample(bool pulse)
+{
+    if (pulse) ++pulses;
+    return pulse ? 0x14U : 0x04U;
+}
+
+static void test_gpio(void)
+{
+    struct bench_parser p = {.gpio = sample};
+    uint8_t out[BENCH_SIZE];
+    const uint8_t bad[] = {0xA5,8,2,1,1,0, 0xA5,8,2,1,2,0xAC};
+    const uint8_t pulse[] = {0xA5,8,2,1,1,0xAF};
+    const uint8_t read[] = {0xA5,8,3,0,0xAE};
+    struct bench_parser unsupported = {0};
+    assert(query(&unsupported, 2, 11, out) == 25 && out[9] == 0x4F);
+    for (size_t i = 0; i < sizeof(pulse); ++i) {
+        assert(!bench_push(&unsupported, pulse[i], 11, 2, NULL, out));
+    }
+    for (size_t i = 0; i < sizeof(bad); ++i) {
+        assert(!bench_push(&p, bad[i], 20, 2, NULL, out));
+    }
+    assert(!pulses && !p.pulse_active);
+    uint8_t size = 0;
+    for (size_t i = 0; i < sizeof(pulse); ++i) {
+        size = bench_push(&p, pulse[i], UINT32_MAX-999U, 2, NULL, out);
+    }
+    assert(size == 11 && out[1] == 0x88 && out[4] == 2 && out[5] == 0x14);
+    assert(!bench_xor(out, size) && pulses == 1 && p.pulse_active);
+    for (size_t i = 0; i < sizeof(read); ++i) size = bench_push(&p, read[i], 999, 2, NULL, out);
+    assert(size == 11 && out[5] == 4 && out[6] == 0xE7 && out[7] == 3 && pulses == 1);
+    assert(!bench_pulse_expired(&p, 999));
+    assert(bench_pulse_expired(&p, 1000));
+    assert(!bench_pulse_expired(&p, 1001));
 }
 
 int main(void)
@@ -75,5 +113,6 @@ int main(void)
     for (uint8_t i = 0; i < 6; ++i) bench_push(&p, config[i], 400, 1, configure, out);
     assert(applied == 2 && out[1] == 0x85);
     test_status();
+    test_gpio();
     return 0;
 }

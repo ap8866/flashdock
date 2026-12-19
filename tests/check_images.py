@@ -35,10 +35,10 @@ def check(path, base, flash_kb, ram_kb, banner):
 def verify(out):
     st = out / "firmware/stm32/flashdock_example"
     results = [check(st / mode / "flashdock_example.elf", 0x08000000, 2048, 640,
-                     b"FlashDock NUCLEO-H563ZI v0.2.0 READY") for mode in ("Debug", "Release")]
+                     b"FlashDock NUCLEO-H563ZI v0.3.0 READY") for mode in ("Debug", "Release")]
     zephyr = out / "nrf5340/nrf5340/zephyr"
     results.append(check(zephyr / "zephyr.elf", 0, 1024, 448,
-                         b"FlashDock nRF5340DK cpuapp v0.2.0 READY"))
+                         b"FlashDock nRF5340DK cpuapp v0.3.0 READY"))
     config = (zephyr / ".config").read_text(encoding="utf-8").splitlines()
     for flag in ('CONFIG_BOARD_TARGET="nrf5340dk/nrf5340/cpuapp"', "CONFIG_SOC_NRF5340_CPUAPP=y",
                  "CONFIG_UART_CONSOLE=y", "CONFIG_PRINTK=y", "# CONFIG_BT is not set"):

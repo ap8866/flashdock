@@ -7,12 +7,12 @@
 5. Open the interface MCU virtual serial port at 115200 8N1, no flow control. Try the other DK COM port if silent. Reset with the terminal open.
 
 ~~~text
-FlashDock nRF5340DK cpuapp v0.2.0 READY
+FlashDock nRF5340DK cpuapp v0.3.0 READY
 Heartbeat: 0
 Heartbeat: 1
 Button pressed
 ~~~
 
-LED1 blinks at 1 Hz. Button 1 toggles LED2. Zephyr boot banners can precede READY. [Application code](src/main.c) uses Devicetree aliases led0, led1 and sw0. Bluetooth is disabled and sysbuild generates only the application-core image. The project leaves network-core firmware alone.
+LED1 blinks at 1 Hz. Button 1 toggles LED2. Zephyr boot banners can precede READY. [Application code](src/main.c) uses Devicetree aliases led0, led1, led2 and sw0. The [bench overlay](app.overlay) assigns P1.06 and P1.07 (D4 and D5) as inputs with no pulls. Leave them disconnected. Studio can pulse LED3 for two seconds. Bluetooth is disabled and sysbuild generates only the application-core image. The project leaves network-core firmware alone.
 
 Follow the [bench checklist](../../README.md). For board details see the [Nordic board definition](https://github.com/nrfconnect/sdk-zephyr/tree/ncs-v3.4.3/boards/nordic/nrf5340dk).

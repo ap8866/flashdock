@@ -26,11 +26,33 @@ static const struct gpio_dt_spec status_led = GPIO_DT_SPEC_GET(DT_ALIAS(led0), g
 static const struct gpio_dt_spec button_led = GPIO_DT_SPEC_GET(DT_ALIAS(led1), gpios);
 static const struct gpio_dt_spec user_button = GPIO_DT_SPEC_GET(DT_ALIAS(sw0), gpios);
 
+static const struct gpio_dt_spec indicator = GPIO_DT_SPEC_GET(DT_ALIAS(led2), gpios);
+static const struct gpio_dt_spec input_a = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), input_a_gpios);
+static const struct gpio_dt_spec input_b = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), input_b_gpios);
+
+static uint8_t sample_gpio(bool pulse)
+{
+    if (pulse && gpio_pin_set_dt(&indicator, 1) < 0) return 0xFFU;
+    const struct gpio_dt_spec *pins[] = {&input_a, &input_b, &user_button, &status_led, &indicator};
+    uint8_t state = 0;
+    for (uint8_t i = 0; i < ARRAY_SIZE(pins); ++i) {
+        int value = gpio_pin_get_dt(pins[i]);
+        if (value < 0) return 0xFFU;
+        if (value) state |= (uint8_t)(1U << i);
+    }
+    return state;
+}
+
 int main(void)
 {
     if (!gpio_is_ready_dt(&status_led) || !gpio_is_ready_dt(&button_led) ||
         !gpio_is_ready_dt(&user_button) ||
-        gpio_pin_configure_dt(&status_led, GPIO_OUTPUT_INACTIVE) < 0 ||
+        !gpio_is_ready_dt(&input_a) || !gpio_is_ready_dt(&input_b) ||
+        !gpio_is_ready_dt(&indicator) ||
+        gpio_pin_configure_dt(&input_a, GPIO_INPUT) < 0 ||
+        gpio_pin_configure_dt(&input_b, GPIO_INPUT) < 0 ||
+        gpio_pin_configure_dt(&indicator, GPIO_OUTPUT_INACTIVE | GPIO_INPUT) < 0 ||
+        gpio_pin_configure_dt(&status_led, GPIO_OUTPUT_INACTIVE | GPIO_INPUT) < 0 ||
         gpio_pin_configure_dt(&button_led, GPIO_OUTPUT_INACTIVE) < 0 ||
         gpio_pin_configure_dt(&user_button, GPIO_INPUT) < 0) {
         printk("FlashDock GPIO init failed\n");
@@ -41,7 +63,7 @@ int main(void)
         return 1;
     }
     uart_irq_rx_enable(console);
-    struct bench_parser parser = {0};
+    struct bench_parser parser = {.gpio = sample_gpio};
     uint8_t reply[BENCH_SIZE];
     struct button_filter button = {0};
     uint32_t last_ms = k_uptime_get_32() - 1000U;
@@ -49,6 +71,7 @@ int main(void)
     printk("FlashDock nRF5340DK cpuapp v" FLASHDOCK_VERSION " READY\n");
     for (;;) {
         uint32_t now = k_uptime_get_32();
+        if (bench_pulse_expired(&parser, now) && gpio_pin_set_dt(&indicator, 0) < 0) break;
         int pressed = gpio_pin_get_dt(&user_button);
         if (pressed < 0) {
             break;

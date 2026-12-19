@@ -1,0 +1,8 @@
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/ {
+    zephyr,user {
+        input-a-gpios = <&gpio1 6 GPIO_ACTIVE_HIGH>;
+        input-b-gpios = <&gpio1 7 GPIO_ACTIVE_HIGH>;
+    };
+};

@@ -59,6 +59,21 @@ static void MX_GPIO_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+/* Development board mapping. Neither expansion input has a pull or output driver. */
+#define FD_INPUT_A GPIO_PIN_7
+#define FD_INPUT_B GPIO_PIN_8
+
+static uint8_t sample_gpio(bool pulse)
+{
+  if (pulse && BSP_LED_On(LED_RED) != BSP_ERROR_NONE) return 0xFFU;
+  uint32_t inputs = GPIOE->IDR;
+  return (uint8_t)(((inputs & FD_INPUT_A) ? 1U : 0U) |
+                   ((inputs & FD_INPUT_B) ? 2U : 0U) |
+                   (BSP_PB_GetState(BUTTON_USER) == GPIO_PIN_SET ? 4U : 0U) |
+                   (BSP_LED_GetState(LED_GREEN) == GPIO_PIN_SET ? 8U : 0U) |
+                   (BSP_LED_GetState(LED_RED) == GPIO_PIN_SET ? 16U : 0U));
+}
+
 static void console_write(const char *text)
 {
   if (HAL_UART_Transmit(&hcom_uart[COM1], (const uint8_t *)text,
@@ -198,7 +213,7 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  struct bench_parser parser = {0};
+  struct bench_parser parser = {.gpio = sample_gpio};
   uint8_t reply[BENCH_SIZE];
   HAL_GPIO_DeInit(ARD_D1_TX_GPIO_Port, ARD_D1_TX_Pin);
   HAL_NVIC_SetPriority(USART3_IRQn, 5U, 0U);
@@ -211,6 +226,7 @@ int main(void)
   while (1)
   {
     uint32_t now = HAL_GetTick();
+    if (bench_pulse_expired(&parser, now)) BSP_LED_Off(LED_RED);
     if (button_pressed(&button, BSP_PB_GetState(BUTTON_USER) == GPIO_PIN_SET, now))
     {
       BSP_LED_Toggle(LED_YELLOW);
@@ -423,6 +439,11 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
+  GPIO_InitTypeDef inputs = {0};
+  inputs.Pin = FD_INPUT_A | FD_INPUT_B;
+  inputs.Mode = GPIO_MODE_INPUT;
+  inputs.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(GPIOE, &inputs);
 
   /* USER CODE END MX_GPIO_Init_2 */
 }

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
-project(oet_nrf5340 VERSION 0.2.0 LANGUAGES C)
+project(oet_nrf5340 VERSION 0.3.0 LANGUAGES C)
 if(NOT CONFIG_SOC_NRF5340_CPUAPP OR NOT CONFIG_BOARD_NRF5340DK)
     message(FATAL_ERROR "FlashDock bring-up requires nrf5340dk/nrf5340/cpuapp")
 endif()
