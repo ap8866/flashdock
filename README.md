@@ -4,6 +4,8 @@
 
 Independent development-board bring-up for a portable embedded engineering tool. Both firmware images blink a status LED at 1 Hz, print a numbered heartbeat and toggle a second LED on a debounced button press. No target, inter-board link, radio service or external power is required.
 
+[STM32 instruments](host/pc/README.md#stm32-instruments) in bench 0.4.0 support two passive UART receivers, short I²C and SPI traces and ADC sampling. A separate fixture build contains controller, sensor, DAC and PWM drivers. Physical verification is pending.
+
 Bench firmware 0.3.0 adds two live GPIO inputs per kit, button and LED readback, and a two-second onboard LED pulse. In Studio, open **UART → Live**, connect each kit on its own channel and choose **Identify → Open GPIO monitor**. Leave the headers disconnected. Unconnected inputs can float. Both kits also support [binary UART test commands](protocol/uart-bench.md) and the [Studio bench workflow](host/pc/README.md#verify-the-dev-kits) over their onboard debugger USB ports.
 
 A separate [nRF5340 DK BLE advertising observer](firmware/ble_observer/README.md) provides a passive capture path for Studio. It requires its own dual-core build and is pending physical verification.

@@ -181,6 +181,7 @@ public partial class DeviceManager : UserControl
             connected = true;
             buffer = incoming;
             GpioView = null;
+            Instruments = null;
             BenchPanel.IsEnabled = true;
             BenchActions.IsVisible = MonitorOptions.IsVisible = false;
             MonitorRate.SelectedIndex = 0;
@@ -237,7 +238,7 @@ public partial class DeviceManager : UserControl
             (active.Port.InstanceId.StartsWith(@"USB\VID_0483&PID_374E", StringComparison.OrdinalIgnoreCase) ||
              active.Port.InstanceId.StartsWith(@"USB\VID_1366&PID_1051&MI_02", StringComparison.OrdinalIgnoreCase));
         shownRepeat = Repeating;
-        RepeatButton.IsEnabled = Ready;
+        RepeatButton.IsEnabled = Ready && Instruments == null;
         RepeatButton.Content = shownRepeat ? "Stop repeat" : "Repeat";
         Interval.IsEnabled = !shownRepeat;
         if (!shownRepeat) RepeatHint.Text = "Repeats a copy of the message until stopped.";
@@ -246,11 +247,11 @@ public partial class DeviceManager : UserControl
         RecordButton.Content = recording ? "Stop" : "Record";
         RenderPresets();
         shownArmed = Armed;
-        SendButton.IsEnabled = Ready;
+        SendButton.IsEnabled = Ready && Instruments == null;
         SendButton.Content = Ready ? $"Send {OwnedPort}" : "Send";
         DisableReplies.IsVisible = shownArmed;
         Review.IsVisible = !shownArmed;
-        Review.IsEnabled = Ready && decoder?.Replies.Any() == true;
+        Review.IsEnabled = Ready && Instruments == null && decoder?.Replies.Any() == true;
         ReviewTitle.Text = "Automatic replies on " + OwnedPort;
         RuleHint.Text = shownArmed ? $"ARMED on {OwnedPort} · continues when hidden or paused" :
             decoder?.Replies.Any() == true ? "Replies off. Connect and review before arming." :
@@ -276,6 +277,7 @@ public partial class DeviceManager : UserControl
 
     private void QueueManual(byte[] bytes)
     {
+        if (Instruments != null) return;
         if (!buffer.EnqueueManual(bytes)) Report("TX queue full. Nothing added.", true);
         else Report($"Queued {bytes.Length} bytes on {OwnedPort}. Check the terminal for completed writes.");
     }
@@ -283,7 +285,7 @@ public partial class DeviceManager : UserControl
     private void EnableClick(object? sender, RoutedEventArgs e)
     {
         Review.Flyout?.Hide();
-        if (!Ready || decoder?.Replies.Any() != true) return;
+        if (!Ready || Instruments != null || decoder?.Replies.Any() != true) return;
         buffer.SetArmed(true);
         UpdateActions();
         Report($"Automatic replies armed on {OwnedPort}.");

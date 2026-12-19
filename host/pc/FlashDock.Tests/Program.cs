@@ -1197,8 +1197,83 @@ foreach (byte[] invalidStatus in new[]{ nrfStatus[4..^1], stmStatus[4..^2], stmS
     catch (InvalidDataException) { Check(true,"reject invalid status"); }
 }
 Capture(10);
-Click("Read RX settings");
-WaitFor(()=>sim.Writes.Count == beforeBench + 4,"read profile");
+{
+    int next = beforeBench + 3;
+    void Reply(byte command, byte[] request, byte[] response)
+    {
+        ++next;
+        WaitFor(()=>sim.Writes.Count==next,"instrument request "+next);
+        byte sequence = (byte)(next-beforeBench);
+        Check(sim.Writes.Last().SequenceEqual(BenchClient.Packet(command,sequence,request)),"instrument packet "+next);
+        sim.Buffer.Append(BenchClient.Packet((byte)(command|128),sequence,response));
+    }
+    Click("STM32 instruments");
+    Reply(7,[],stmStatus[4..^1]);
+    WaitFor(()=>Part<TextBlock>("BenchStatus").Text!.Contains("v0.4"),"older firmware rejected");
+    var current = stmStatus[4..^1];
+    current[3]=4; current[5]=255; current[7]=0;
+    Click("STM32 instruments");
+    Reply(7,[],current);
+    Reply(9,[0],new byte[8]);
+    WaitFor(()=>devices.Instruments?.IsVisible == true,"instrument window opened");
+    var panel = devices.Instruments!;
+    T Find<T>(string name) where T: Control => panel.FindControl<T>(name)!;
+    var modes = Find<ComboBox>("Mode");
+    for (int i=0; i<12; ++i)
+    {
+        modes.SelectedIndex=i;
+        Check(Find<Button>("Start").IsEnabled == (i<6),"fixture gate "+i);
+    }
+    modes.SelectedIndex=2;
+    Click("Start",panel);
+    Reply(9,[1,3,1,1,0,0],[0,3,1,1,0,0,0,0]);
+    Reply(9,[2],[0,3,0,0,0,0,0,0,10,0,0,0,1,0x55,20,0,0,0,2,0xAA]);
+    WaitFor(()=>Find<Button>("Save").IsEnabled,"dual UART run complete");
+    Check(Find<SelectableTextBlock>("Events").Text!.Contains("A → B") &&
+          Find<SelectableTextBlock>("Events").Text!.Contains("B → A"),"directions displayed");
+    Pump();
+    if (args.Length > 23)
+    {
+        using var shot = panel.CaptureRenderedFrame() ?? throw new Exception("No instrument window");
+        shot.Save(args[23],new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    }
+    modes.SelectedIndex=5;
+    Click("Start",panel);
+    Reply(9,[1,6,0,0,100,0],[0,6,1,1,0,0,0,0]);
+    WaitFor(()=>sim.Writes.Count==next+1,"ADC request in flight");
+    Click("Stop",panel);
+    Reply(9,[2],[0,6,1,0,0,0,0,0,10,0,0,0,15,255]);
+    Reply(9,[3],[0,6,0,0,0,0,0,0]);
+    WaitFor(()=>Find<Button>("Save").IsEnabled,"ADC stop");
+    Check(Find<SelectableTextBlock>("Events").Text!.Contains("4095 / 4095"),"ADC readback");
+    panel.Close();
+    WaitFor(()=>devices.Instruments==null && Part<StackPanel>("BenchPanel").IsEnabled,"instrument release");
+    Click("STM32 instruments");
+    Reply(7,[],current);
+    Reply(9,[0],[0,6,2,0,0,0,0,0]);
+    WaitFor(()=>devices.Instruments?.IsVisible == true,"fixture window");
+    panel = devices.Instruments!;
+    modes = Find<ComboBox>("Mode");
+    byte[][] starts = [
+        [1,7,0x48,2,10,0,0], [1,8,0,0,10,0,0x9F,0,0], [1,9,0x48,0,0,0,9,0xE6],
+        [1,10,0,0,0,0,9,0xE6], [1,11,0,0,10,0,0,8], [1,12,0,50,100,0]
+    ];
+    foreach (var startPacket in starts)
+    {
+        modes.SelectedIndex=startPacket[1]-1;
+        Check(Find<Button>("Start").IsEnabled, "fixture start enabled");
+        Click("Start output",panel);
+        Reply(9,startPacket,[0,startPacket[1],2,0,0,0,0,0]);
+        WaitFor(()=>Find<TextBlock>("Status").Text=="Complete","fixture response");
+    }
+    Click("Start output",panel);
+    Reply(9,starts[^1],[2,0,2,0,0,0,0,0]);
+    WaitFor(()=>Find<TextBlock>("Status").Text!.Contains("Output locked"),"board denied output");
+    panel.Close();
+    WaitFor(()=>devices.Instruments==null && Part<StackPanel>("BenchPanel").IsEnabled,"fixture release");
+    Click("Read RX settings");
+    WaitFor(()=>sim.Writes.Count == next+1,"read profile");
+}
 Click("Disconnect");
 WaitFor(()=>sim.OpenConfig == null && connect.Content?.ToString()=="Connect","cancel pending device request");
 sim.Ports = [new PortInfo("COM42","Test J-Link",@"USB\VID_1366&PID_1051&MI_02\simulated")];

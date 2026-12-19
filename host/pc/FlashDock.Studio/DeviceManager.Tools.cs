@@ -22,7 +22,7 @@ public partial class DeviceManager
     private void RepeatClick(object? sender, RoutedEventArgs e)
     {
         if (Repeating) buffer.StopPeriodic();
-        else if (Ready)
+        else if (Ready && Instruments == null)
         {
             try
             {
@@ -63,7 +63,7 @@ public partial class DeviceManager
             DockPanel.SetDock(remove,Dock.Right);
             ToolTip.SetTip(remove,"Remove " + name);
             remove.Click += (_, _) => { presets.Remove(name); RenderPresets(); };
-            var send = new Button { Content = "Send · " + name, IsEnabled = Ready,
+            var send = new Button { Content = "Send · " + name, IsEnabled = Ready && Instruments == null,
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
             ToolTip.SetTip(send, $"{OwnedPort} · " + SerialText.Render(data,ByteFormat.Hex));
             send.Click += (_, _) => { if (Ready) QueueManual(data); };

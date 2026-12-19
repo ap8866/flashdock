@@ -96,6 +96,17 @@ The decoder follows [NXP UM10204, Rev. 7.0 (1 October 2021), sections 3.1.4–3.
 
 Display formats are UTF-8, ASCII with escaped nonprintable bytes, hex, unsigned decimal and binary. UTF-8 can replace invalid sequences. The raw display keeps 8 KiB per channel. The event view retains 128 entries with local PC processing times. Counters report rolled-off history and serial errors. Timestamps describe PC processing and cannot measure exact wire timing. **Pause view** freezes rendering only. **Clear** resets preview history and counters without interrupting the decoder or disabling automatic replies.
 
+### STM32 instruments
+
+Use the standard STM32 0.4.x firmware for the first check. Leave headers disconnected. In **UART → Live**, select the ST-LINK debugger port, restore dev kit defaults and connect. Choose **Identify → STM32 instruments**. Check for **Passive firmware** before starting. The Nordic board remains independent. Only one instrument can run on a given STM32 at a time. Close the instrument window to resume normal bench commands.
+
+- **UART A, B or two directions** uses independent RX lines at 9600 or 115200 baud. A and B indicate the two sides of a passively observed conversation. The board does not bridge or transmit on either line. Use **Save CSV** and the UART **Recording** page to replay up to 4,096 error-free captured bytes against a JSON decoder. Live bench TX/RX also includes control messages.
+- **I²C or SPI trace** takes one 20 ms polled burst. Start before the transfer on a verified fixture. I²C uses the existing edge decoder and exports its signal CSV. SPI uses active-low select, MSB first, eight-bit words and the chosen mode. Capture can miss fast or simultaneous transitions.
+- **ADC** plots raw 12-bit samples. Start at 100 samples/s. Idle inputs may float. A changing value on an unconnected pin cannot establish accuracy.
+- **Fixture modes** require the [separate firmware](../../firmware/stm32/README.md#fixture-build) and USER held when starting. Controllers perform one transfer. I²C supports a wrapping writable register bank. SPI shifts out repeating bytes with a continuous cursor. Neither sensor executes desktop JSON on the wire. DAC supports DC, sine and triangle. PWM controls frequency and duty. Command acknowledgements do not measure physical outputs.
+
+The board stops periodic activity after about ten seconds. **Stop** requests early termination and reads buffered data. Closing or losing the connection may discard pending records. The debugger link limits sustained traffic. The board queues 4,096 records, drops new records on overflow and reports losses. The last 160 events appear newest first. The plot shows up to 512 samples. Save before starting the next run. See the [instrument protocol](../../protocol/stm32-instruments.md) for rate ranges and CSV field meanings.
+
 ### Verify the dev kits
 
 Keep the expansion headers disconnected. Use the onboard debugger USB ports with the bench firmware. Leave other serial terminals closed.

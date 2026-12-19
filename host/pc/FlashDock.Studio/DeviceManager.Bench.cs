@@ -7,6 +7,47 @@ public partial class DeviceManager
 {
     internal GpioMonitor? GpioView { get; private set; }
 
+    internal InstrumentWindow? Instruments { get; private set; }
+
+    private async void OpenInstruments(object? sender, RoutedEventArgs e)
+    {
+        if (!Ready || !MonitorOptions.IsVisible || !BenchPanel.IsEnabled) return;
+        var session = owner!;
+        BenchPanel.IsEnabled = false;
+        try
+        {
+            if (Armed || Repeating) throw new InvalidOperationException("Disable automatic replies and repeat first.");
+            var status = await buffer.Bench.Request(buffer,7,[],session.Token);
+            if (session != owner || !Ready) return;
+            Serial.BenchClient.DescribeStatus(status,true);
+            if (status[2] != 0 || status[3] != 4)
+                throw new InvalidOperationException("Install STM32 bench v0.4.x for instruments.");
+            var link = new Serial.InstrumentClient(buffer);
+            var info = await link.Request([0],session.Token);
+            if (session != owner || !Ready) return;
+            Instruments = new InstrumentWindow();
+            UpdateActions();
+            BenchStatus.Text = "Instruments open. Close the window to resume bench commands.";
+            await Instruments.Open(link,OwnedPort!,info.Fixture,session.Token);
+            if (session == owner && Ready) BenchStatus.Text = "Instrument window closed.";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (session == owner) BenchStatus.Text = ex is TimeoutException ?
+                "No reply. Check STM32 firmware and port." : ex.Message;
+        }
+        finally
+        {
+            if (session == owner)
+            {
+                Instruments = null;
+                BenchPanel.IsEnabled = true;
+                UpdateActions();
+            }
+        }
+    }
+
     private async void OpenGpio(object? sender, RoutedEventArgs e)
     {
         if (!Ready || !BenchActions.IsVisible || !BenchPanel.IsEnabled || GpioView != null) return;
