@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:FlashDock.Core" x:Class="FlashDock.Studio.BleCapture">
+  <Grid Margin="24,18" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel>
+        <TextBlock FontSize="24" FontWeight="SemiBold" Text="BLE advertising sniffer"/>
+        <TextBlock Classes="hint" Text="Passive legacy reports from one test advertiser. No connection traffic."/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Name="Demo" Content="Demo" Click="Simulate"/>
+        <Button Name="OpenFile" Content="Open replay" Click="Open"/>
+        <Button Name="SaveFile" Content="Save capture" Click="Save" IsEnabled="False"/>
+      </StackPanel>
+    </Grid>
+    <Border Classes="card" Grid.Row="1" Padding="14">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto,200,Auto,Auto" ColumnSpacing="8" RowDefinitions="Auto,Auto" RowSpacing="4">
+          <TextBlock Classes="hint" Text="nRF5340 DK  /  observer USB port"/>
+          <ComboBox Grid.Row="1" Name="Ports" HorizontalAlignment="Stretch"/>
+          <Button Grid.Row="1" Grid.Column="1" Name="RefreshButton" Content="Refresh" Click="Refresh"/>
+          <TextBlock Grid.Column="2" Classes="hint" Text="Test advertiser address"/>
+          <TextBox Name="Address" Grid.Row="1" Grid.Column="2" PlaceholderText="AA:BB:CC:DD:EE:FF" MaxLength="17"/>
+          <Button Name="StartButton" Grid.Row="1" Grid.Column="3" Classes="primary" Click="Start" Content="Capture 60 s"/>
+          <Button Name="Detach" Grid.Row="1" Grid.Column="4" Content="Stop view" Click="Disconnect" IsEnabled="False"/>
+        </Grid>
+        <TextBlock Classes="hint" Text="Requires FlashDock observer firmware. Stopping the view releases USB. The DK finishes its 60 s scan independently."/>
+      </StackPanel>
+    </Border>
+    <Border Classes="card" Grid.Row="2" Padding="12">
+      <Grid RowDefinitions="Auto,*" RowSpacing="8">
+        <TextBlock Text="DK uptime   /   Address   /   Type   /   RSSI   /   Event   /   Advertising data (hex)" Classes="hint"/>
+        <ListBox Grid.Row="1" Name="Reports" SelectionChanged="Selected" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="core:BleAdvertisement">
+              <TextBlock FontFamily="Consolas" Text="{Binding Summary}" Margin="6,4"/>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
+    <Border Grid.Row="3" Classes="card" Padding="14">
+      <TextBlock Name="Fields" Text="Select a report to inspect advertising fields." TextWrapping="Wrap"/>
+    </Border>
+    <TextBlock Grid.Row="4" TextWrapping="Wrap" Name="Status" Text="Choose Demo to replay a synthetic advertisement or Refresh to list USB ports."/>
+  </Grid>
+</UserControl>

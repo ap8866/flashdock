@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            observer?.Stop();
             lab?.Stop();
             foreach (var view in streams.Values) view.Shutdown();
             DevicesPage.Shutdown();
@@ -48,6 +49,7 @@ public partial class MainWindow : Window
         Navigate(Page.Tools);
     }
 
+    private BleCapture? observer;
     private SignalLab? lab;
     private enum Page { Tools, Devices, Recording, Inspector, I2c, Stream }
     private readonly Dictionary<string,BusAnalyser> streams = [];
@@ -56,7 +58,13 @@ public partial class MainWindow : Window
     private void SelectBus(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string id }) return;
-        if (id == "signals") Navigate(Page.I2c);
+        if (id == "advertising")
+        {
+            if (busId == id) return;
+            Navigate(Page.Stream,id);
+            StreamHost.Content = observer ??= new BleCapture();
+        }
+        else if (id == "signals") Navigate(Page.I2c);
         else if (busId != id) OpenBus(id);
     }
 
@@ -77,6 +85,7 @@ public partial class MainWindow : Window
         var tabs = id switch
         {
             "i2c" or "signals" => ("signals","Signals & registers","i2c","Live capture"),
+            "ble" or "advertising" => ("ble","GATT values","advertising","Advertising sniffer"),
             "can" or "can-fd" => ("can","Classic CAN","can-fd","CAN FD"),
             "modbus-rtu" or "modbus-tcp" => ("modbus-rtu","RTU","modbus-tcp","TCP"),
             _ => ("","","","")
@@ -98,6 +107,7 @@ public partial class MainWindow : Window
 
     private void Navigate(Page page, string id = "")
     {
+        if (StreamHost.Content is BleCapture capture) capture.Stop();
         if (StreamHost.Content is SignalLab scope) scope.Stop();
         if (StreamHost.Content is BusAnalyser view) view.Stop();
         StreamHost.Content = null;
@@ -110,7 +120,7 @@ public partial class MainWindow : Window
         I2cPage.IsVisible = page == Page.I2c;
         BusHeading.IsVisible = busId != "";
         SerialBadge.IsVisible = busId == "" || SerialBadge.Text != "Disconnected";
-        var title = busId == "lab" ? "Signal lab" : busId == "" ? "UART" : busId == "signals" ? "I²C" : BusProfile.All.Single(p=>p.Id == busId).Name;
+        var title = busId == "advertising" ? "BLE" : busId == "lab" ? "Signal lab" : busId == "" ? "UART" : busId == "signals" ? "I²C" : BusProfile.All.Single(p=>p.Id == busId).Name;
         BusHeading.Text = "/  " + title;
         UartNav.IsVisible = !home && busId == "";
         LiveTab.Classes.Set("selected", devices);

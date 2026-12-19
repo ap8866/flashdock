@@ -6,6 +6,8 @@ Independent development-board bring-up for a portable embedded engineering tool.
 
 Both kits also support [binary UART test commands](protocol/uart-bench.md) and the [Studio bench workflow](host/pc/README.md#verify-the-dev-kits) over their onboard debugger USB ports.
 
+A separate [nRF5340 DK BLE advertising observer](firmware/ble_observer/README.md) provides a passive capture path for Studio. It requires its own dual-core build and is pending physical verification.
+
 ## First bench test
 
 Connect **one board at a time** to its onboard debugger with a data cable. Leave all expansion headers disconnected. Check the board, probe identity, existing firmware and recovery path before programming. Programming replaces firmware. Stop if a utility asks to unlock, recover, change protection or mass erase.

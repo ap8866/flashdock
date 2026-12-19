@@ -286,6 +286,55 @@ void WaitStream(Func<bool> ready,string why)
     }
     Check(ready(),why);
 }
+{
+    const string line = "FD1 ADV 42 C0:00:00:00:00:01 1 -58 0 02010603094142";
+    var adv = BleAdvertisement.Parse(line);
+    Check(adv.Fields.Contains("AB") && adv.Fields.Contains("Flags") && adv.Event=="ADV_IND","BLE AD fields");
+    Check(BleAdvertisement.Parse(line+"FF").Fields.Contains("Truncated"),"retain truncated AD data");
+    Check(BleAdvertisement.Parse(line.Replace("02010603094142","-")).Hex=="","empty ADV");
+    Reject(()=>BleAdvertisement.Target("invalid"));
+    Reject(()=>BleAdvertisement.Parse(line+"1"));
+    Reject(()=>BleAdvertisement.Parse(line.Replace("-58","128")));
+    Reject(()=>BleAdvertisement.Parse(line.Replace("02010603094142",new string('F',64))));
+    Reject(()=>BleAdvertisement.Recording(line+"\n"+line.Replace("42 C","41 C")));
+    Reject(()=>BleAdvertisement.Recording(line+"\n"+line.Replace("C0:","C1:")));
+    Check(BleAdvertisement.Recording(line.Replace("42 C","4294967294 C")+"\n"+line).Length==2,"BLE clock wrap");
+    Click("Open BLE");
+    Click("Advertising sniffer");
+    var sniffer=(BleCapture)Control<ContentControl>("StreamHost").Content!;
+    var fake=new SimulatedSerial();
+    sniffer.Backend=fake;
+    var reports=sniffer.FindControl<ListBox>("Reports")!;
+    Click("Demo");
+    WaitStream(()=>reports.ItemCount==12,"BLE demo replay");
+    Check(fake.Calls==0 && sniffer.FindControl<TextBlock>("Fields")!.Text!.Contains("FlashDock"),"BLE demo offline");
+    Capture(20);
+    Click("Refresh");
+    sniffer.FindControl<ComboBox>("Ports")!.SelectedIndex=0;
+    Click("Capture 60 s");
+    Check(fake.Calls==0,"BLE address required");
+    sniffer.FindControl<TextBox>("Address")!.Text="c0:00:00:00:00:01";
+    Click("Capture 60 s");
+    WaitStream(()=>fake.Buffer!=null,"USB observer attached");
+    Check(fake.Writes.IsEmpty && fake.OpenConfig?.Baud==115200,"no TX before observer banner");
+    fake.Buffer!.Append("FD1 RE"u8);
+    fake.Buffer.Append("ADY\r\nFD1 READY\n"u8);
+    WaitStream(()=>fake.Writes.Count>0,"observer requested");
+    Check(fake.Writes.Count==1 && fake.Writes.Single().SequenceEqual("FD1 C0:00:00:00:00:01\n"u8.ToArray()),"single address request");
+    fake.Buffer.Append("FD1 ACTIVE C0:00:00:00:00:01 2\nFD1 ADV malformed\nFD1 ADV 1 C1:00:00:00:00:01 0 -41 0 -\nFD1 AD"u8);
+    fake.Buffer.Append("V 42 C0:00:00:00:00:01 1 -58 0 02010603094142\r\n"u8);
+    WaitStream(()=>reports.ItemCount==1,"fragmented ADV");
+    Check(reports.Items[0] is BleAdvertisement a && a==adv &&
+        sniffer.FindControl<TextBlock>("Status")!.Text!.Contains("2 rejected"),"BLE filtering and recovery");
+    fake.Buffer.Append("FD1 READY\n"u8);
+    WaitStream(()=>fake.OpenConfig==null,"observer lease complete");
+    Check(fake.Writes.Count==1,"no automatic restart");
+    Click("Capture 60 s");
+    WaitStream(()=>fake.OpenConfig!=null,"observer reopen");
+    Click("GATT values");
+    WaitStream(()=>fake.OpenConfig==null,"navigation releases observer");
+    Click("Tools");
+}
 foreach(var profile in BusProfile.All)
 {
     var options=new BusSettings(profile.First,profile.Second,profile.Third);

@@ -8,6 +8,14 @@ Open `build/Studio-UART-win-x64/FlashDock.Studio.exe` from the repository root a
 
 Choose an analyser from **Tools**. The [live packet guide](BUS_STREAMS.md) covers I²C, SPI, CAN, CAN FD, Ethernet, LIN, Modbus RTU/TCP, BLE and NFC. These software streams stop when you leave the tool. In UART, switch between **Live**, **Recording** and **Protocol configuration** in the top bar. Live connections, recording, periodic sends and armed replies continue when you switch views. Disconnect first if you need all output stopped. Closing the main window ends every connection. Export offline work before closing.
 
+### BLE advertising sniffer
+
+Open **Tools → Open BLE → Advertising sniffer → Demo**. Select a row to inspect advertising data. Save the captured rows locally with **Save capture**. **Open replay** plays the recording at the recorded intervals without opening a port. A new demo or capture clears the previous view, so save first. The separate **GATT values** tab retains software packet simulation and rules.
+
+For an approved bench session with the [dedicated dual-core observer](../../firmware/ble_observer/README.md), release the DK port in UART, choose **Refresh**, select its USB serial port and enter the current address of your own test advertiser. Choose **Capture 60 s**. Only after the observer banner does Studio send the address request. **Stop view** and switching tabs disconnect the desktop. The DK ends its passive scan on its own timer. A changing advertiser address requires a new capture with the new address. The original heartbeat firmware cannot receive reports.
+
+The view holds up to 4096 legacy advertising reports. DK uptime, address type, RSSI, event type and payload are available. This cannot follow a connection or record GATT traffic. Queue drops and rejected reports are shown while attached. Keep recordings private. The local ASCII `.fdadv` format uses a first line of `FDADV1 DEMO` or `FDADV1 DK` and ordered FD1 ADV lines, up to 512 KiB. File labels describe provenance and are not authenticated.
+
 ### Signal lab
 
 Choose **Tools → Open lab**. This local simulation uses no board pins. Any existing UART sessions continue independently. Choose a source to load its defaults. Edit the values and press **Single** for one window from time zero or **Run** to advance by one horizontal division every 100 ms of nominal UI time. **Stop** freezes the window. Run resumes unchanged settings. Leaving the lab pauses the simulation. The time scale describes simulated time.

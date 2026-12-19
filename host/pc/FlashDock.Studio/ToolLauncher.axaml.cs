@@ -37,11 +37,13 @@ public partial class ToolLauncher : UserControl
             string action = bus.Id == "modbus-rtu" ? "Modbus" : bus.Name;
             string detail = bus.Id switch
             {
+                "ble" => "Simulate GATT values or capture legacy advertisements with the nRF5340 DK observer.",
                 "can" => "Inspect classic CAN and FD frames, identifiers and payload sizes.",
                 "modbus-rtu" => "Inspect RTU checksums, TCP transaction IDs and Modbus functions.",
                 _ => bus.Description
             };
             tools.Add(new(bus.Icon,title + " analyser",detail,
+                bus.Id == "ble" ? detail + " Open Advertising sniffer for passive, address-filtered reports or a local demo. GATT values uses software streams only." :
                 detail + " Use the simulator or a local UDP feed. Record and replay packets, or edit the JSON protocol and explicitly arm replies. Software only. Leaving the tool stops its stream.",
                 "Open " + action,() => BusRequested?.Invoke(bus.Id)));
         }
