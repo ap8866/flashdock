@@ -8,6 +8,58 @@ Open `build/Studio-UART-win-x64/FlashDock.Studio.exe` from the repository root a
 
 Choose an analyser from **Tools**. The [live packet guide](BUS_STREAMS.md) covers I²C, SPI, CAN, CAN FD, Ethernet, LIN, Modbus RTU/TCP, BLE and NFC. These software streams stop when you leave the tool. In UART, switch between **Live**, **Recording** and **Protocol configuration** in the top bar. Live connections, recording, periodic sends and armed replies continue when you switch views. Disconnect first if you need all output stopped. Closing the main window ends every connection. Export offline work before closing.
 
+### Signal lab
+
+Choose **Tools → Open lab**. This local simulation uses no board pins. Any existing UART sessions continue independently. Choose a source to load its defaults. Edit the values and press **Single** for one window from time zero or **Run** to advance by one horizontal division every 100 ms of nominal UI time. **Stop** freezes the window. Run resumes unchanged settings. Leaving the lab pauses the simulation. The time scale describes simulated time.
+
+- **Sine, triangle, square, sawtooth and DC** feed an ideal 12-bit DAC into an 8, 10, 12 or 16-bit ADC with a shared 3.3 V reference. Try 1 kHz, 2 Vpp and 1.65 V offset. Expect approximately 0.65–2.65 V. RMS includes the DC component. Frequency uses rising crossings of the midpoint between observed extremes.
+- **Complementary PWM** delays both rising edges. At 1 kHz, 40% duty and 50 µs dead time the first output is high for 350 µs and the inverse for 550 µs. Both remain low for two 50 µs gaps. The readout shows the sampled high fraction of the first channel.
+- **GPIO pattern** repeats one byte per clock tick, D0 first in the display. Try `01 03 07 0F`. Use 1–64 space-separated hex bytes.
+- **Quadrature encoder** uses A cycles per mechanical revolution. **Hall feedback** uses pole pairs and repeats the example states 1, 5, 4, 6, 2, 3 with H1 as bit zero. Negative RPM reverses rotation. Zero holds position. Sampled speed is an unsigned estimate from the first channel. These are ideal signals without load or motor dynamics.
+
+Use 16–4096 samples per window. Raise the sample rate to resolve short pulses and increase the sample count to see at least two rising edges. Undersampling can give a plausible but incorrect measurement. Model limits are independent of hardware capabilities.
+
+**Export CSV** saves the displayed window with seconds and either ADC codes and volts or individual digital channels. **JSON preset** shows the last applied settings. Copy the text to keep a preset or paste and apply a new one. For example, try `{"Kind":"Encoder","Rpm":-600,"CyclesPerRev":100,"RateHz":100000,"Samples":400}`. Omitted fields take model defaults. Presets describe source settings only, separate from the packet reply rules.
+
+#### Motor controller tester
+
+Select **Motor controller tester** and choose **Single**. The default 400 ms window starts at rest, targets 600 RPM and reaches about 599 RPM. Try initial speed 300 and target −300 to see reversal. **Run** advances beyond the initial ramp. Choose **Single** to restart.
+
+The simulated controller multiplies the signed speed error by the gain in inverse seconds and limits acceleration in RPM/s. Integrated shaft position produces A and B at the selected cycles per mechanical revolution and H1 to H3 at the selected pole pair count. Phase sets the initial mechanical angle. The speed readout and CSV rpm column come from the simulated shaft. This ideal feedback model omits electrical drive, load, friction and sensor faults.
+
+#### Trigger and cursors
+
+For digital sources, scroll down to **Edge trigger**, select a channel and rising or falling, then choose **Trigger once**. The search starts at time zero across up to eight overlapping windows. Cursor 1 marks the first matching edge with up to 25% of a window before it. If no match occurs the previous capture stays visible. On any trace, click twice to place two cursors at sample positions. A click during scrolling freezes the view. Read the absolute times, interval and reciprocal interval. The reciprocal is the signal frequency only if the interval spans one period.
+
+#### JSON test sequences
+
+Choose **Test sequence → Run tests** to try the built-in motor ramp and PWM checks. Select a row and **Inspect trace** to load its capture and settings. The first failing check is selected automatically. Use **Export CSV** from the trace for its samples. **Save JSON** and **Open JSON** store and load validated sequences. Opening a file replaces the editor without running the tests.
+
+Each step uses an independent source with the same fields as a JSON preset. `StartSample` defaults to 0 and can select a later window, up to 1,000,000,000. For example, check the last 100 ms of the default ramp with this sequence.
+
+~~~json
+[
+  {
+    "Name": "Speed after acceleration",
+    "Signal": {
+      "Kind": "MotorTester", "InitialRpm": 0, "Rpm": 600,
+      "AccelRpmPerSec": 3000, "GainPerSec": 20,
+      "CyclesPerRev": 8, "PolePairs": 4, "RateHz": 4000, "Samples": 400
+    },
+    "StartSample": 1200, "Metric": "FinalRpm", "Min": 598, "Max": 600
+  }
+]
+~~~
+
+| Metric | Meaning |
+|---|---|
+| `FrequencyHz` | Rising crossing estimate on the analogue signal or first digital channel |
+| `HighPercent` | Percentage of first digital channel samples high |
+| `MinV`, `MaxV`, `RmsV` | Analogue sample statistics in volts |
+| `FinalRpm`, `ErrorRpm` | Motor tester signed final speed or absolute final speed error |
+
+Use 1–32 steps and up to 32,768 characters. Limits are inclusive. Sampling warnings and unavailable measurements fail the affected check. Invalid sequences are rejected before execution. Steps do not carry state across captures or send hardware commands.
+
 ### I²C analyser
 
 Choose **Tools → Open I²C → Live capture** for the [software streaming workflow](BUS_STREAMS.md). Choose **Signals & registers** for the logic analyser. The first example reads the virtual thermometer at 0x48. Both the simulator and CSV importer decode SCL and SDA logic levels. The analyser runs offline. Switching tools leaves any active UART sessions running.

@@ -23,6 +23,72 @@ void Reject(Action action)
     throw new Exception("Invalid input accepted.");
 }
 
+{
+    var sine = new SignalModel(PeakToPeakV:3.3);
+    var samples = sine.Capture();
+    Check(samples.Codes[25]==4095 && samples.Codes[75]==0 && samples.MeasuredHz==1000,"DAC full scale and sampled frequency");
+    Check(Math.Abs(samples.Rms - Math.Sqrt(1.65*1.65*1.5))<0.001,"Sine RMS with DC offset");
+    Check((sine with { AdcBits=8 }).Capture().Codes[25]==255,"ADC resolution");
+    Check((sine with { RateHz=2000 }).Capture().Warning.Length>0,"Nyquist warning");
+    Check((sine with { Kind=SignalKind.DC }).Capture().MeasuredHz==null,"DC has no edges");
+    Check((sine with { Kind=SignalKind.Triangle }).Capture().Codes[50]==4095,"triangle peak");
+    Check((sine with { Kind=SignalKind.Sawtooth }).Capture().Codes[0]==0,"sawtooth start");
+    Check((sine with { Kind=SignalKind.Square, DutyPercent=25 }).Capture().HighPercent==25,"square duty");
+    var pwm = new SignalModel(SignalKind.PWM,DutyPercent:40,DeadTimeUs:50);
+    var wave = pwm.Capture();
+    Check(wave.HighPercent==35 && wave.MeasuredHz==1000,"PWM sampled duty and frequency");
+    Check(wave.Codes.All(x=>x!=3) && wave.Codes.Count(x=>x==0)==40,"PWM gaps");
+    Check(wave.Codes[4]==0 && wave.Codes[5]==1 && wave.Codes[40]==0 && wave.Codes[45]==2,"PWM boundaries");
+    Check(pwm.Capture(123).Codes.Take(277).SequenceEqual(wave.Codes.Skip(123)),"continuous windows");
+    Check((pwm with { DeadTimeUs=1 }).Capture().Warning.Length>0,"unresolved gaps");
+    var gpio = new SignalModel(SignalKind.GPIO,Pattern:"81 04",RateHz:1000).Capture();
+    Check(gpio.Codes.Take(3).SequenceEqual([129,4,129]) && gpio.Csv().Contains("0,1,0,0,0,0,0,0,1"),"GPIO ordering");
+    var motor = new SignalModel(SignalKind.Encoder,RateHz:4000);
+    Check(motor.Capture().Codes.Take(4).SequenceEqual([1,3,2,0]),"forward encoder");
+    Check((motor with { Rpm=-600 }).Capture().Codes.Take(4).SequenceEqual([1,0,2,3]),"reverse encoder");
+    Check((motor with { Kind=SignalKind.Hall,RateHz=6000 }).Capture().Codes.Take(6).SequenceEqual([1,5,4,6,2,3]),"Hall sequence");
+    Check((motor with { Rpm=0 }).Capture().Codes.Distinct().Count()==1,"stopped rotor");
+    Check(SignalModel.Parse(pwm.ToJson())==pwm && samples.Csv().Split('\n').Length==401,"preset and CSV");
+    Reject(()=>SignalModel.Parse("""{"Mode":"unknown"}"""));
+    Reject(()=>SignalModel.Parse("""{"Kind":"PWM","Kind":"GPIO"}"""));
+    Reject(()=>SignalModel.Parse("""{"Pattern":null}"""));
+    Reject(()=>(sine with { OffsetV=2 }).Capture());
+    Reject(()=>(sine with { RateHz=0 }).Capture());
+    Reject(()=>(sine with { Samples=4097 }).Capture());
+    Reject(()=>(sine with { FrequencyHz=double.NaN }).Capture());
+    Reject(()=>(pwm with { DeadTimeUs=400 }).Capture());
+    Reject(()=>(pwm with { Pattern="GG" }).Capture());
+    Check(wave.Edge(0,true)==5 && wave.Edge(0,false)==40 && wave.Edge(1,true)==45,"select PWM edges");
+    Check(wave.Edge(0,true,5)==105 && wave.Edge(0,true,399)==-1,"edge search bounds");
+    Reject(()=>wave.Edge(2,true));
+    var drive = new SignalModel(SignalKind.MotorTester,CyclesPerRev:8,RateHz:4000,Samples:1600);
+    var ramp = drive.Capture();
+    Check(ramp.Speeds[0]==0 && ramp.Speeds[400]==300 && ramp.Speeds[600]==450,"limited acceleration");
+    Check(ramp.Speeds[^1] is > 598 and < 600 && ramp.Warning=="","speed convergence");
+    Check(ramp.Speeds.Zip(ramp.Speeds.Skip(1)).All(pair=>pair.Second-pair.First is >=0 and <=0.7500001),"bounded positive ramp");
+    Check(ramp.Codes[400]==(1 | (1<<2)) && ramp.Codes.All(c=>(c>>2) is >=1 and <=6),"integrated position and hall codes");
+    Check(drive.Capture(123).Codes.Take(1477).SequenceEqual(ramp.Codes.Skip(123)),"motor continuity");
+    var reverse = (drive with { InitialRpm=300, Rpm=-300 }).Capture();
+    Check(reverse.Speeds[400]==0 && Math.Abs(reverse.Speeds[^1]+300-150*Math.Exp(-20*0.24975))<1e-8,"motor reversal");
+    Check(ramp.Csv().StartsWith("time_s,A,B,H1,H2,H3,rpm"),"motor CSV");
+    Check((drive with { CyclesPerRev=200 }).Capture().Warning.Length>0,"motor undersampling");
+    Reject(()=>(drive with { GainPerSec=0 }).Capture());
+    Reject(()=>(drive with { AccelRpmPerSec=-1 }).Capture());
+    const string steps = """
+        [{"Name":"test","Signal":{"Kind":"MotorTester","CyclesPerRev":8,"RateHz":4000,"Samples":400},
+        "StartSample":1200,"Metric":"FinalRpm","Min":598,"Max":600}]
+        """;
+    Check(SignalTests.Run(steps).Single().Passed,"sequence time offset");
+    Check(!SignalTests.Run(steps.Replace("598","600")).Single().Passed,"out of range");
+    Check(!SignalTests.Run(steps.Replace("4000","100")).Single().Passed,"warning fails test");
+    Reject(()=>SignalTests.Run(steps.Replace("FinalRpm","MaxV")));
+    Reject(()=>SignalTests.Run(steps.Replace("StartSample","Start")));
+    Reject(()=>SignalTests.Run(steps.Replace("598","610")));
+    Reject(()=>SignalTests.Run("[null]"));
+    Reject(()=>SignalTests.Run("[]"));
+    Reject(()=>SignalTests.Run(new string(' ',32769)));
+}
+
 var json = DecoderExamples.Read();
 var model = Protocol.Parse(json);
 foreach (var bad in new[]
@@ -117,7 +183,7 @@ var messages = inspector.FindControl<ComboBox>("Messages")!;
 Check(home.IsVisible && !Control<Grid>("Workbench").IsVisible, "starts at launcher");
 Capture(2);
 var infoButtons = home.GetVisualDescendants().OfType<Button>().Where(b=>b.Content?.ToString()=="Info").ToArray();
-Check(infoButtons.Length==9,"tool list help");
+Check(infoButtons.Length==10,"tool list help");
 foreach(var info in infoButtons)
 {
     var flyout = (Flyout)info.Flyout!;
@@ -125,6 +191,89 @@ foreach(var info in infoButtons)
     Pump();
     Check(flyout.IsOpen && ((StackPanel)flyout.Content!).Children.OfType<TextBlock>().Last().Text?.Length>20, "tool popup content");
     flyout.Hide();
+}
+Click("Open lab");
+{
+    var scope = (SignalLab)Control<ContentControl>("StreamHost").Content!;
+    var source = scope.FindControl<ComboBox>("SourceKind")!;
+    var feedback = scope.FindControl<TextBlock>("Feedback")!;
+    Capture(16);
+    foreach (var kind in Enum.GetValues<SignalKind>())
+    {
+        source.SelectedIndex=(int)kind;
+        Click("Single");
+        Check(feedback.Text!.StartsWith("Paused"),"scope "+kind);
+    }
+    Capture(18);
+    Click("Test sequence");
+    Click("Run tests");
+    Check(feedback.Text!.StartsWith("2 of 2"),"sequence example");
+    Capture(19);
+    Click("Inspect trace");
+    Check(source.SelectedIndex==(int)SignalKind.MotorTester,"inspect result");
+    Click("Test sequence");
+    var script = scope.FindControl<TextBox>("Script")!;
+    script.Text = script.Text!.Replace("34.9","35.1");
+    Click("Run tests");
+    Check(feedback.Text!.StartsWith("1 of 2"),"failed sequence step");
+    Click("Inspect trace");
+    Check(source.SelectedIndex==(int)SignalKind.PWM && feedback.Text!.StartsWith("FAIL"),"inspect first failure");
+    Click("Trigger once");
+    var plot = scope.FindControl<ScopeTrace>("Trace")!;
+    Check(plot.First==5,"trigger marker");
+    void Mark(double frac)
+    {
+        var pt = plot.TranslatePoint(new Point(46+frac*(plot.Bounds.Width-74),plot.Bounds.Height/2),window)!.Value;
+        window.MouseDown(pt,Avalonia.Input.MouseButton.Left);
+        window.MouseUp(pt,Avalonia.Input.MouseButton.Left);
+        Pump();
+    }
+    Mark(0.25);
+    Check(plot.Second==100 && scope.FindControl<TextBlock>("Timing")!.Text!.Contains("950 µs"),"pointer timing");
+    Click("Clear cursors");
+    Check(plot.First==null && plot.Second==null,"clear markers");
+    scope.FindControl<ComboBox>("Slope")!.SelectedIndex=1;
+    scope.FindControl<ComboBox>("Channel")!.SelectedIndex=1;
+    Click("Trigger once");
+    Check(plot.First==100,"inverse falling trigger");
+    Mark(0.5);
+    window.Width=930;
+    window.Height=620;
+    Pump();
+    Capture(17);
+    source.SelectedIndex=(int)SignalKind.GPIO;
+    scope.FindControl<TextBox>("Bytes")!.Text="00";
+    Click("Trigger once");
+    Check(feedback.Text!.Contains("No matching edge"),"trigger timeout");
+    scope.FindControl<TextBox>("Bytes")!.Text="00 01";
+    scope.FindControl<TextBox>("Frequency")!.Text="20";
+    scope.FindControl<ComboBox>("Slope")!.SelectedIndex=0;
+    Click("Trigger once");
+    Check(feedback.Text!.Contains("sample 1000") && plot.First==100,"later trigger with pretrigger");
+    source.SelectedIndex=(int)SignalKind.PWM;
+    scope.FindControl<TextBox>("DeadTime")!.Text="500";
+    Click("Single");
+    Check(feedback.Text!.Contains("Dead time"),"invalid dead time");
+    Click("Reset source");
+    Click("JSON preset");
+    var preset=scope.FindControl<TextBox>("Preset")!;
+    preset.Text="invalid";
+    Click("Apply preset");
+    Check(preset.IsEffectivelyVisible,"allow preset correction");
+    preset.Text=new SignalModel(SignalKind.Encoder).ToJson();
+    Click("Apply preset");
+    Check(source.SelectedIndex==(int)SignalKind.Encoder,"preset applied");
+    var details = scope.FindControl<TextBlock>("Details")!;
+    var initialDetails = details.Text;
+    Click("Run");
+    WaitStream(()=>details.Text != initialDetails,"scrolling scope");
+    Click("Tools");
+    Click("Open lab");
+    Check(scope.FindControl<Button>("RunButton")!.Content?.ToString()=="Run","stop on navigation");
+    Click("Tools");
+    window.Width=1230;
+    window.Height=820;
+    Pump();
 }
 // Each profile uses the same packet decoder for live RX and replay.
 void WaitStream(Func<bool> ready,string why)

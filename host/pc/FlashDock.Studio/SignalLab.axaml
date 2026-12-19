@@ -1,0 +1,108 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:FlashDock.Studio" x:Class="FlashDock.Studio.SignalLab">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="22,16" RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel>
+        <TextBlock FontSize="25" FontWeight="SemiBold" Text="Signal lab"/>
+        <TextBlock Classes="hint" Text="Simulation only  •  No board connection or motor output"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Name="TestsButton" Content="Test sequence" Click="ToggleTests"/>
+        <Button Name="PresetButton" Content="JSON preset" Click="TogglePreset"/>
+        <Button Name="CsvButton" Content="Export CSV" Click="Export"/>
+        <Button Name="SingleButton" Content="Single" Click="Single"/>
+        <Button Name="RunButton" Content="Run" Classes="primary" Click="ToggleRun" MinWidth="84" HorizontalContentAlignment="Center"/>
+      </StackPanel>
+    </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="300,*" ColumnSpacing="14">
+      <Border Name="SettingsPanel" Classes="card" Padding="14">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="10" Margin="0,0,10,0">
+            <TextBlock Classes="heading" Text="Generator"/>
+            <ComboBox Name="SourceKind" HorizontalAlignment="Stretch" AutomationProperties.Name="Source"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10"><StackPanel Name="FrequencyRow" Spacing="4"><TextBlock Classes="hint" Text="Frequency (Hz)"/><TextBox Name="Frequency" MaxLength="32" AutomationProperties.Name="Frequency (Hz)"/></StackPanel><StackPanel Grid.Column="1" Name="PhaseRow" Spacing="4"><TextBlock Classes="hint" Text="Phase (°)"/><TextBox Name="Phase" MaxLength="32" AutomationProperties.Name="Phase (°)"/></StackPanel></Grid>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10"><StackPanel Name="AmplitudeRow" Spacing="4"><TextBlock Classes="hint" Text="Amplitude (Vpp)"/><TextBox Name="Amplitude" MaxLength="32" AutomationProperties.Name="Amplitude (Vpp)"/></StackPanel><StackPanel Grid.Column="1" Name="OffsetRow" Spacing="4"><TextBlock Classes="hint" Text="Offset (V)"/><TextBox Name="Offset" MaxLength="32" AutomationProperties.Name="Offset (V)"/></StackPanel></Grid>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10"><StackPanel Name="DutyRow" Spacing="4"><TextBlock Classes="hint" Text="Duty (%)"/><TextBox Name="Duty" MaxLength="32" AutomationProperties.Name="Duty (%)"/></StackPanel><StackPanel Grid.Column="1" Name="DeadTimeRow" Spacing="4"><TextBlock Classes="hint" Text="Dead time (µs)"/><TextBox Name="DeadTime" MaxLength="32" AutomationProperties.Name="Dead time (µs)"/></StackPanel></Grid>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10"><StackPanel Name="SpeedRow" Spacing="4"><TextBlock Classes="hint" Text="Target RPM"/><TextBox Name="Speed" MaxLength="32" AutomationProperties.Name="Speed (RPM)"/></StackPanel><StackPanel Grid.Column="1" Name="CyclesRow" Spacing="4"><TextBlock Classes="hint" Text="Cycles / rev"/><TextBox Name="Cycles" MaxLength="32" AutomationProperties.Name="Cycles / rev"/></StackPanel></Grid>
+            <Grid Name="Controller" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="8">
+              <StackPanel><TextBlock Classes="hint" Text="Initial RPM"/><TextBox Name="Initial" MaxLength="32"/></StackPanel>
+              <StackPanel Grid.Column="1"><TextBlock Classes="hint" Text="Limit (RPM/s)"/><TextBox Name="Acceleration" MaxLength="32"/></StackPanel>
+              <StackPanel Grid.Row="1"><TextBlock Classes="hint" Text="Gain (1/s)"/><TextBox Name="Gain" MaxLength="32"/></StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="1"><TextBlock Classes="hint" Text="Pole pairs"/><TextBox Name="Pairs" MaxLength="8"/></StackPanel>
+            </Grid>
+            <StackPanel Name="BytesRow" Spacing="4"><TextBlock Classes="hint" Text="GPIO steps (hex bytes)"/><TextBox Name="Bytes" MaxLength="256" AutomationProperties.Name="GPIO steps (hex bytes)"/></StackPanel>
+            <TextBlock Classes="hint" Name="SourceHelp"/>
+            <Separator Height="1" Background="#D8E2EA"/>
+            <TextBlock Classes="heading" Text="Acquisition"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10"><StackPanel Name="RateRow" Spacing="4"><TextBlock Classes="hint" Text="Samples / s"/><TextBox Name="Rate" MaxLength="32" AutomationProperties.Name="Samples / s"/></StackPanel><StackPanel Grid.Column="1" Name="CountBoxRow" Spacing="4"><TextBlock Classes="hint" Text="Samples"/><TextBox Name="CountBox" MaxLength="32" AutomationProperties.Name="Samples"/></StackPanel></Grid>
+            <StackPanel Name="ResolutionRow" Spacing="4">
+              <TextBlock Classes="hint" Text="ADC resolution (bits)"/>
+              <ComboBox Name="Resolution" HorizontalAlignment="Stretch"/>
+            </StackPanel>
+            <StackPanel Name="Digital" Spacing="6">
+              <TextBlock Classes="heading" Text="Edge trigger"/>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                <ComboBox Name="Channel" HorizontalAlignment="Stretch"/>
+                <ComboBox Name="Slope" Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="0">
+                  <ComboBoxItem Content="Rising"/><ComboBoxItem Content="Falling"/>
+                </ComboBox>
+              </Grid>
+              <Button Content="Trigger once" Click="Trigger"/>
+            </StackPanel>
+            <Button Content="Reset source" Click="ResetSource"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      <Border Classes="card" Grid.Column="1" Padding="14">
+        <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Name="PlotTitle" Classes="heading"/>
+            <TextBlock Name="TimeScale" Classes="hint" Grid.Column="1" VerticalAlignment="Center"/>
+          </Grid>
+          <Border Grid.Row="1" Background="#10283F" CornerRadius="7" Padding="8">
+            <local:ScopeTrace Name="Trace"/>
+          </Border>
+          <TextBlock Grid.Row="2" Name="Readout" Foreground="#00675B" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock Grid.Row="3" Name="Details" Classes="hint"/>
+          <Grid Grid.Row="4" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <Button Content="Clear cursors" Click="ClearCursors"/>
+            <TextBlock Grid.Column="1" Classes="hint" Name="Timing" VerticalAlignment="Center"/>
+          </Grid>
+        </Grid>
+      </Border>
+      <Border Grid.Column="1" Classes="card" Name="PresetPanel" IsVisible="False">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+          <TextBlock Classes="heading" Text="Signal preset  /  JSON"/>
+          <TextBox Grid.Row="1" Name="Preset" Classes="editor" MaxLength="4097"/>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+            <Button Content="Apply preset" Classes="primary" Click="ApplyPreset"/>
+            <Button Content="Cancel" Click="TogglePreset"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Border Grid.ColumnSpan="2" Classes="card" Name="TestPanel" IsVisible="False">
+        <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,*" ColumnSpacing="16" RowSpacing="10">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+            <TextBlock Classes="heading" Text="Sequence"/>
+            <Button Grid.Column="1" Content="Open JSON" Click="OpenTests"/>
+            <Button Grid.Column="2" Content="Save JSON" Click="SaveTests"/>
+          </Grid>
+          <TextBlock Grid.Column="1" Classes="heading" Text="Results"/>
+          <TextBox Grid.Row="1" Name="Script" Classes="editor" MaxLength="32769" TextWrapping="Wrap"/>
+          <ListBox Grid.Row="1" Grid.Column="1" Name="Results" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate><TextBlock Text="{Binding .}" Margin="8" TextWrapping="Wrap"/></DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+            <Button Content="Run tests" Classes="primary" Click="RunTests"/>
+            <Button Content="Close tests" Click="ToggleTests"/>
+          </StackPanel>
+          <Button Grid.Row="2" Grid.Column="1" Content="Inspect trace" Click="Inspect"/>
+        </Grid>
+      </Border>
+    </Grid>
+    <TextBlock Name="Feedback" Grid.Row="2" TextWrapping="Wrap" FontWeight="SemiBold"/>
+  </Grid>
+</UserControl>

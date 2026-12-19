@@ -26,6 +26,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         DevicesPage.EditorText = () => JsonEditor.Text ?? "";
         ToolsPage.BusRequested += OpenBus;
+        ToolsPage.LabRequested += () =>
+        {
+            Navigate(Page.Stream, "lab");
+            StreamHost.Content = lab ??= new SignalLab();
+        };
         ToolsPage.I2cRequested += () => Navigate(Page.I2c);
         ToolsPage.DevicesRequested += () => Navigate(Page.Devices);
         DevicesPage.BadgeChanged += text =>
@@ -35,6 +40,7 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            lab?.Stop();
             foreach (var view in streams.Values) view.Shutdown();
             DevicesPage.Shutdown();
         };
@@ -42,6 +48,7 @@ public partial class MainWindow : Window
         Navigate(Page.Tools);
     }
 
+    private SignalLab? lab;
     private enum Page { Tools, Devices, Recording, Inspector, I2c, Stream }
     private readonly Dictionary<string,BusAnalyser> streams = [];
     private string busId = "";
@@ -91,6 +98,7 @@ public partial class MainWindow : Window
 
     private void Navigate(Page page, string id = "")
     {
+        if (StreamHost.Content is SignalLab scope) scope.Stop();
         if (StreamHost.Content is BusAnalyser view) view.Stop();
         StreamHost.Content = null;
         StreamHost.IsVisible = page == Page.Stream;
@@ -102,13 +110,13 @@ public partial class MainWindow : Window
         I2cPage.IsVisible = page == Page.I2c;
         BusHeading.IsVisible = busId != "";
         SerialBadge.IsVisible = busId == "" || SerialBadge.Text != "Disconnected";
-        var title = busId == "" ? "UART" : busId == "signals" ? "I²C" : BusProfile.All.Single(p=>p.Id == busId).Name;
+        var title = busId == "lab" ? "Signal lab" : busId == "" ? "UART" : busId == "signals" ? "I²C" : BusProfile.All.Single(p=>p.Id == busId).Name;
         BusHeading.Text = "/  " + title;
         UartNav.IsVisible = !home && busId == "";
         LiveTab.Classes.Set("selected", devices);
         RecordingTab.Classes.Set("selected", page == Page.Recording);
         ProtocolTab.Classes.Set("selected", inspect);
-        Title = "FlashDock Studio  •  " + (home ? "Tools" : title + " analyser");
+        Title = "FlashDock Studio  •  " + (home ? "Tools" : busId == "lab" ? title : title + " analyser");
         ToolsPage.IsVisible = HomeHint.IsVisible = home;
         Workbench.IsVisible = Status.IsVisible = inspect || page == Page.Recording;
         Active.IsVisible = !inspect;

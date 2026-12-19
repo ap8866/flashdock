@@ -11,6 +11,7 @@ public record ToolEntry(string Icon, string Title, string Description, string He
 
 public partial class ToolLauncher : UserControl
 {
+    internal event Action? LabRequested;
     internal event Action? DevicesRequested;
     internal event Action? I2cRequested;
     internal event Action<string>? BusRequested;
@@ -23,6 +24,9 @@ public partial class ToolLauncher : UserControl
             new("RX", "UART analyser", "Monitor live ports, review recordings and configure protocol decoders.",
                 "Choose Live to connect COM ports. Add a channel and choose Open in window to compare ports. Recording replays saved data locally. Protocol configuration lets you edit and check JSON. Repeat and armed replies continue while hidden. Disconnect to stop output and release the port.",
                 "Open UART", () => DevicesRequested?.Invoke()),
+            new("V", "Signal lab", "Generate waveforms, trigger on logic edges and test motor feedback with JSON sequences.",
+                "Choose a simulated source. Use Single to sample the edited settings or Run to scroll the scope. Click two points to measure time. Test sequence runs JSON checks. Inspect a result and export its samples as CSV. No physical pins are used.",
+                "Open lab", () => LabRequested?.Invoke()),
             new("I²C", "I²C analyser", "Stream register traffic, replay recordings and inspect SCL and SDA signals.",
                 "Choose Live capture for streaming, JSON replies and replay. Signals & registers opens the logic CSV and virtual devices. Select a transfer to see the clock, data and acknowledgements. A final NACK from the controller ends a normal read. Simulation never connects to a board.",
                 "Open I²C", () => I2cRequested?.Invoke())
