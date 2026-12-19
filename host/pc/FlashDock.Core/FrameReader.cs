@@ -23,6 +23,21 @@ public sealed class FrameReader(Protocol protocol)
         return null;
     }
 
+    // A packet has a known boundary. Never resynchronise in the middle or join two packets.
+    public Frame? MatchPacket(ReadOnlySpan<byte> payload)
+    {
+        used = rejected = 0;
+        if (payload.Length < protocol.FrameSize || payload.Length > window.Length) return null;
+        int expected = protocol.FrameSize + (protocol.LengthOffset is int at ? payload[at] : 0)
+            + (protocol.Xor8 ? 1 : 0);
+        if (payload.Length != expected) return null;
+        payload.CopyTo(window);
+        for (int i = 0; i < protocol.Messages.Count; i++)
+            if (protocol.Messages[i].Matches(payload))
+                return Complete(i, payload);
+        return null;
+    }
+
     public Frame? Push(byte value, out byte? skipped)
     {
         skipped = null;
@@ -38,28 +53,34 @@ public sealed class FrameReader(Protocol protocol)
             if (size > window.Length) return Reject();
             if (used < size) return null;
             var bytes = window.AsSpan(0, size);
-            if (protocol.Xor8 && Xor8(bytes) != 0) return Reject();
-            used = 0;
-            byte[]? reply = null;
-            if (message.ReplyPlan is { } plan &&
-                (message.ConditionOffset < 0 || window[message.ConditionOffset] == message.ConditionValue))
-            {
-                reply = new byte[plan.Length];
-                for (int j = 0; j < plan.Length; j++)
-                    reply[j] = plan[j] switch
-                    {
-                        Message.Counter => counters[i],
-                        Message.Xor => Xor8(reply.AsSpan(0, j)),
-                        < 0 => window[~plan[j]],
-                        _ => (byte)plan[j]
-                    };
-                counters[i] = unchecked((byte)(counters[i] + 1));
-            }
-            return new(message.Name, bytes.ToArray(), message.Fields.Select(f => f.Read(window)).ToArray(), reply, message.DelayMs);
+            return Complete(i, bytes);
         }
         skipped = window[0];
         window.AsSpan(1, --used).CopyTo(window);
         return null;
+    }
+
+    private Frame? Complete(int i, ReadOnlySpan<byte> bytes)
+    {
+        var message = protocol.Messages[i];
+        if (protocol.Xor8 && Xor8(bytes) != 0) return Reject();
+        used = 0;
+        byte[]? reply = null;
+        if (message.ReplyPlan is { } plan &&
+            (message.ConditionOffset < 0 || window[message.ConditionOffset] == message.ConditionValue))
+        {
+            reply = new byte[plan.Length];
+            for (int j = 0; j < plan.Length; j++)
+                reply[j] = plan[j] switch
+                {
+                    Message.Counter => counters[i],
+                    Message.Xor => Xor8(reply.AsSpan(0, j)),
+                    < 0 => window[~plan[j]],
+                    _ => (byte)plan[j]
+                };
+            counters[i] = unchecked((byte)(counters[i] + 1));
+        }
+        return new(message.Name, bytes.ToArray(), message.Fields.Select(f => f.Read(window)).ToArray(), reply, message.DelayMs);
     }
 
     public static byte Xor8(ReadOnlySpan<byte> bytes)

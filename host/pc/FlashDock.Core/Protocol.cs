@@ -68,7 +68,7 @@ public sealed class Protocol
     private Protocol(string name, string json, List<Message> messages, int? lengthOffset, bool xor8)
         => (Name, Json, Messages, LengthOffset, Xor8) = (name, json, messages, lengthOffset, xor8);
 
-    public static Protocol Parse(string json)
+    public static Protocol Parse(string json, string transport = "uart-rx")
     {
         if (Encoding.UTF8.GetByteCount(json) > MaxBytes) throw new FormatException("Decoder exceeds 64 KiB.");
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions
@@ -78,8 +78,8 @@ public sealed class Protocol
         var root = doc.RootElement;
         CheckKeys(root, "$", "version", "name", "transport", "messages", "lengthOffset", "checksum");
         if (!root.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.Number ||
-            !version.TryGetInt32(out int v) || v != 1 || Text(root, "transport", 16) != "uart-rx")
-            throw new FormatException("Choose a version 1 uart-rx decoder.");
+            !version.TryGetInt32(out int v) || v != 1 || Text(root, "transport", 16) != transport)
+            throw new FormatException($"Choose a version 1 {transport} decoder.");
         bool xor8 = root.TryGetProperty("checksum", out _);
         if (xor8 && Text(root, "checksum", 4) != "xor8") throw new FormatException("Use xor8 for checksum.");
         int? lengthOffset = null;

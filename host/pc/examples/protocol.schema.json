@@ -13,7 +13,7 @@
       "maxLength": 64
     },
     "transport": {
-      "const": "uart-rx"
+      "enum": ["uart-rx", "i2c", "spi", "can", "can-fd", "ethernet", "lin", "modbus-rtu", "modbus-tcp", "ble", "nfc"]
     },
     "messages": {
       "type": "array",
