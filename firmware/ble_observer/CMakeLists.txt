@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22)
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(ble_observer LANGUAGES C)
+if(NOT CONFIG_SOC_NRF5340_CPUAPP OR NOT CONFIG_BOARD_NRF5340DK)
+    message(FATAL_ERROR "FlashDock BLE observer requires nrf5340dk/nrf5340/cpuapp")
+endif()
+target_sources(app PRIVATE src/main.c)

@@ -47,7 +47,7 @@ def build_stm32(out):
         print(image)
 
 
-def build_nordic(out):
+def build_nordic(out, project="nrf5340"):
     base = Path(os.environ.get("NCS_ROOT", "C:/ncs")).resolve()
     sdk = base / NCS_VERSION
     tools = base / "toolchains"
@@ -70,16 +70,32 @@ def build_nordic(out):
         env[key] = value
     env["ZEPHYR_BASE"] = str(sdk / "zephyr")
     run([tc / "opt/bin/python.exe", "-m", "west", "build", "--sysbuild", "-b", BOARD,
-         "-d", out / "nrf5340", FIRMWARE / "nrf5340"], sdk, out / "west.log", env)
-    zephyr = out / "nrf5340/nrf5340/zephyr"
+         "-d", out / project, FIRMWARE / project], sdk, out / "west.log", env)
+    check_nordic(out, project)
+
+
+def check_nordic(out, project):
+    zephyr = out / project / project / "zephyr"
     if f'CONFIG_BOARD_TARGET="{BOARD}"' not in (zephyr / ".config").read_text().splitlines():
         sys.exit("Unexpected Nordic board target")
+    if project == "ble_observer":
+        app = (zephyr / ".config").read_text().splitlines()
+        radio = out / project / "ipc_radio/zephyr"
+        net = (radio / ".config").read_text().splitlines()
+        if not {"CONFIG_BT_OBSERVER=y", "CONFIG_BT_HCI_IPC=y"}.issubset(app) or not {
+            'CONFIG_BOARD_TARGET="nrf5340dk/nrf5340/cpunet"', "CONFIG_BT_OBSERVER=y"
+        }.issubset(net):
+            sys.exit("Unexpected BLE observer configuration")
+        for path in (zephyr, radio):
+            if not (path / "zephyr.hex").is_file():
+                sys.exit(f"Missing image in {path}")
+        print(radio / "zephyr.hex")
     print(zephyr / "zephyr.hex")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=["all", "stm32", "nrf5340"], default="all", nargs="?")
+    parser.add_argument("target", choices=["all", "stm32", "nrf5340", "ble_observer"], default="all", nargs="?")
     parser.add_argument("--out", type=Path, help="New directory for a fresh build")
     args = parser.parse_args()
     if args.out:
@@ -91,10 +107,10 @@ def main():
         (ROOT / "build").mkdir(exist_ok=True)
         out = Path(tempfile.mkdtemp(prefix="m1-", dir=ROOT / "build"))
     print(f"Output: {out}", flush=True)
-    if args.target != "nrf5340":
+    if args.target in ("all", "stm32"):
         build_stm32(out)
     if args.target != "stm32":
-        build_nordic(out)
+        build_nordic(out, "ble_observer" if args.target == "ble_observer" else "nrf5340")
 
 
 if __name__ == "__main__":

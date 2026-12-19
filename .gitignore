@@ -1,6 +1,7 @@
 # Local SDKs, tool environments and out-of-source builds
 /.deps/
 /build/
+/firmware/ble_observer/build*/
 /firmware/nrf5340/build/
 /firmware/nrf5340/build_*/
 /firmware/nrf5340/build-*/
@@ -16,6 +17,7 @@
 
 # Local bench artifacts and credentials
 /captures/
+*.fdadv
 /private/
 .env
 *.pem
