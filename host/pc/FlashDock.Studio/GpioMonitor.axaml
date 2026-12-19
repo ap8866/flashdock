@@ -1,0 +1,22 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:FlashDock.Studio" x:Class="FlashDock.Studio.GpioMonitor"
+        Title="FlashDock • GPIO monitor" Width="780" Height="500" MinWidth="610" MinHeight="410"
+        Background="#F0F4F7" Foreground="#162E45">
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="18" RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel>
+        <TextBlock Name="Heading" FontWeight="SemiBold" FontSize="20"/>
+        <TextBlock Classes="hint" Text="Input snapshots over debugger USB • last 10 seconds"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button Name="Pulse" Content="Pulse LED · 2 s" Classes="primary" Click="PulseClick" IsEnabled="False"/>
+        <Button Name="Pause" Content="Pause" Click="PauseClick"/>
+      </StackPanel>
+    </Grid>
+    <Border Grid.Row="1" Padding="12" Background="#10283F" CornerRadius="8">
+      <local:GpioTrace Name="Trace"/>
+    </Border>
+    <TextBlock Grid.Row="2" Name="Details" Text="Waiting for GPIO readback…" TextWrapping="Wrap" FontWeight="SemiBold"/>
+    <TextBlock Grid.Row="3" Name="Hint" Classes="hint" TextWrapping="Wrap"/>
+  </Grid>
+</Window>

@@ -180,6 +180,7 @@ public partial class DeviceManager : UserControl
             if (closed || owner != session || session.IsCancellationRequested) return;
             connected = true;
             buffer = incoming;
+            GpioView = null;
             BenchPanel.IsEnabled = true;
             BenchActions.IsVisible = MonitorOptions.IsVisible = false;
             MonitorRate.SelectedIndex = 0;

@@ -5,6 +5,45 @@ namespace FlashDock.Studio;
 
 public partial class DeviceManager
 {
+    internal GpioMonitor? GpioView { get; private set; }
+
+    private async void OpenGpio(object? sender, RoutedEventArgs e)
+    {
+        if (!Ready || !BenchActions.IsVisible || !BenchPanel.IsEnabled || GpioView != null) return;
+        var session = owner!;
+        bool stm = MonitorOptions.IsVisible;
+        BenchPanel.IsEnabled = false;
+        try
+        {
+            if (Armed || Repeating) throw new InvalidOperationException("Disable automatic replies and repeat first.");
+            var status = await buffer.Bench.Request(buffer,7,[],session.Token);
+            if (session != owner || !Ready) return;
+            Serial.BenchClient.DescribeStatus(status,stm);
+            if ((status[5] & 0x80)==0)
+                throw new InvalidOperationException("GPIO needs bench firmware v0.3.0 or later.");
+            var view = new GpioMonitor();
+            GpioView = view;
+            BenchStatus.Text = "GPIO monitor open. Close it to resume bench commands.";
+            view.Show();
+            await view.Monitor(buffer,stm,OwnedPort!,session.Token);
+            if (session == owner && Ready) BenchStatus.Text = "GPIO monitoring stopped.";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (session == owner) BenchStatus.Text = ex is TimeoutException ?
+                "No reply. Check the port and bench firmware." : ex.Message;
+        }
+        finally
+        {
+            if (session == owner)
+            {
+                GpioView = null;
+                BenchPanel.IsEnabled = true;
+            }
+        }
+    }
+
     private void BenchDecoder(object? sender, RoutedEventArgs e)
     {
         Display.SelectedIndex = (int)Serial.ByteFormat.Hex;

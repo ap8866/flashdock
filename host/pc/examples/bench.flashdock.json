@@ -122,6 +122,17 @@
           "offset": 3
         }
       ]
+    },
+    {
+      "name": "GPIO snapshot",
+      "pattern": "A5 88 ?? 06",
+      "fields": [
+        {
+          "name": "Sequence",
+          "type": "u8",
+          "offset": 2
+        }
+      ]
     }
   ]
 }

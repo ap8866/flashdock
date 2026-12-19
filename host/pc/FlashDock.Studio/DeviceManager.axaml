@@ -56,6 +56,7 @@
                   <Button Content="Challenge" Click="BenchClick" Tag="3"/>
                 </WrapPanel>
                 <Button Content="Read device status" Click="BenchClick" Tag="7"/>
+                <Button Content="Open GPIO monitor" Click="OpenGpio"/>
                 <StackPanel Name="MonitorOptions" IsVisible="False" Spacing="4">
                   <TextBlock Classes="hint" Text="LPUART1 · receive only · 8N1 · 10 s"/>
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
