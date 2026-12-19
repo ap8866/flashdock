@@ -502,6 +502,59 @@ time_us,scl,sda
 26,1,1
 """;
 var rawBus = I2cCapture.Parse(addressCapture);
+{
+    InstrumentSetup[] configs = [
+        new(InstrumentMode.UartA,1,1,0,[]), new(InstrumentMode.UartB,1,2,0,[]),
+        new(InstrumentMode.Dual,2,1,0,[]), new(InstrumentMode.I2cTrace,0,0,0,[]),
+        new(InstrumentMode.SpiTrace,3,0,0,[]), new(InstrumentMode.Adc,0,0,1000,[]),
+        new(InstrumentMode.I2cMaster,0x48,2,10,[0]), new(InstrumentMode.SpiMaster,2,0,25,[0x9F]),
+        new(InstrumentMode.I2cSensor,0x48,0,0,[9,0xE6]), new(InstrumentMode.SpiSensor,0,0,0,[0xAA,0x55]),
+        new(InstrumentMode.Dac,1,0,100,[255,15]), new(InstrumentMode.Pwm,0,50,10000,[])
+    ];
+    for (int i=0; i<configs.Length; i++)
+    {
+        var config = configs[i];
+        Check(config.Start() is [1,var id,..] && id == i+1, "instrument command "+config.Mode);
+        Reject(() => (config with { Payload=new byte[17] }).Start());
+    }
+    Reject(() => (configs[5] with {Rate=1001}).Start());
+    Reject(() => (configs[6] with {Parameter=120}).Start());
+    Reject(() => (configs[7] with {Parameter=4}).Start());
+    Reject(() => (configs[10] with {Payload=[0,16]}).Start());
+    Reject(() => (configs[11] with {Option=100}).Start());
+    Check(configs[11].Start().SequenceEqual(new byte[]{1,12,0,50,16,39}),"PWM little endian");
+    var uartLog = new InstrumentLog(configs[2]);
+    uartLog.Append(InstrumentPage.Parse([0,3,1,0,0,0,0,0, 0x78,0x56,0x34,0,1,0xA5, 0x79,0x56,0x34,0,2,0xFF]));
+    Check(uartLog.Points[0].Tick == 0x345678 && TrafficRecorder.ReadTrace("tap.csv",
+        System.Text.Encoding.UTF8.GetBytes(uartLog.Export()))=="A A5\nB FF\n","UART tap replay");
+    uartLog.Append(InstrumentPage.Parse([0,3,0,0,1,0,0,0]));
+    Reject(() => TrafficRecorder.ReadTrace("tap.csv",System.Text.Encoding.UTF8.GetBytes(uartLog.Export())));
+    foreach (byte[] badPage in new byte[][]{[],[0,0,0,0,0,0,0,0,0],[0,13,0,0,0,0,0,0],[0,1,4,0,0,0,0,0]})
+    {
+        try { InstrumentPage.Parse(badPage); throw new Exception("Invalid page accepted"); }
+        catch (InvalidDataException) { Check(true,"reject malformed page"); }
+    }
+    var i2cLog = new InstrumentLog(configs[3]);
+    foreach (var edgeSample in rawBus.Samples)
+        i2cLog.Points.Add(new((uint)(edgeSample.TimeUs*10),0,(byte)((edgeSample.Scl?2:0)|(edgeSample.Sda?1:0))));
+    Check(i2cLog.Decode().Contains("0x48") && I2cCapture.Parse(i2cLog.Export()).Transfers.Count==1, "I2C edge round trip");
+    for (int clockMode=0; clockMode<4; ++clockMode)
+    {
+        var spiLog = new InstrumentLog(configs[4] with {Parameter=clockMode});
+        int idle = clockMode & 2;
+        void Edge(int level) => spiLog.Points.Add(new((uint)spiLog.Points.Count,0,(byte)level));
+        Edge(1|idle);
+        Edge(idle);
+        for (int bit=128; bit!=0; bit>>=1)
+        {
+            int data = ((0x9F & bit)!=0 ? 8 : 0) | ((0x42 & bit)!=0 ? 4 : 0);
+            Edge(data|(idle^2));
+            Edge(data|idle);
+        }
+        Edge(1|idle);
+        Check(spiLog.Decode().Contains("MOSI 9F   MISO 42"),"SPI trace mode "+clockMode);
+    }
+}
 Check(rawBus.Transfers is [{ Address:0x48, Read:false, Success:true, PartialBits:0, End:"Stop" }], "independent logic capture");
 Check(I2cCapture.Parse(addressCapture[..addressCapture.IndexOf("11,0,1",StringComparison.Ordinal)]).Transfers
     is [{ Result:"Incomplete", End:"Truncated", PartialBits:3 }], "mid-byte truncation");

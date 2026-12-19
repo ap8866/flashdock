@@ -35,7 +35,9 @@ public sealed class TrafficRecorder
             return "A " + BitConverter.ToString(data.ToArray()).Replace('-', ' ');
         }
         using var reader = new StringReader(Encoding.UTF8.GetString(data));
-        if (reader.ReadLine() != Header) throw new FormatException("Select a Studio CSV or binary (.bin) recording.");
+        string? header = reader.ReadLine();
+        if (header == InstrumentLog.CsvHeader) return InstrumentLog.UartReplay(reader);
+        if (header != Header) throw new FormatException("Select a Studio CSV or binary (.bin) recording.");
         var trace = new StringBuilder();
         int count = 0, row = 1;
         while (reader.ReadLine() is { } line)

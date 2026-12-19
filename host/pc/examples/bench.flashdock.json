@@ -124,6 +124,17 @@
       ]
     },
     {
+      "name": "Instrument data",
+      "pattern": "A5 89 ?? ??",
+      "fields": [
+        {
+          "name": "Sequence",
+          "type": "u8",
+          "offset": 2
+        }
+      ]
+    },
+    {
       "name": "GPIO snapshot",
       "pattern": "A5 88 ?? 06",
       "fields": [

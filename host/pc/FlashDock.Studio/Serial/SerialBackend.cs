@@ -101,6 +101,8 @@ public sealed class SerialBackend : ISerialBackend
         var chunk = new byte[2048];
         while (!stop.IsCancellationRequested)
         {
+            int timeout = buffer.InstrumentActive ? 3 : 30;
+            if (port.ReadTimeout != timeout) port.ReadTimeout = timeout;
             buffer.Drain(bytes => port.Write(bytes, 0, bytes.Length), stop);
             try
             {

@@ -175,6 +175,7 @@ public sealed class ReceiveWindow(Func<long>? clock = null)
         }
     }
 
+    internal volatile bool InstrumentActive;
     internal BenchClient Bench { get; } = new();
 
     internal void CancelManual(byte[] bytes)
