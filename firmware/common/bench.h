@@ -15,6 +15,7 @@ struct bench_parser {
     uint32_t rx_resets;
     /* Callback samples the board and optionally pulses its onboard indicator. */
     uint8_t (*gpio)(bool pulse);
+    uint8_t (*instrument)(const uint8_t *in, uint8_t length, uint8_t *out);
     bool pulse_active;
     uint32_t pulse_ms;
 };
@@ -127,6 +128,9 @@ static inline uint8_t bench_push(struct bench_parser *p, uint8_t b, uint32_t now
         out[4] = board;
         out[5] = p->gpio(pulse);
         bench_put_u32(out + 6, now_ms);
+    } else if (in[1] == 9U && p->instrument != NULL && n > 0U) {
+        n = p->instrument(in + 4, n, out + 4);
+        if (!n || n > BENCH_PAYLOAD) return 0;
     } else {
         return 0;
     }

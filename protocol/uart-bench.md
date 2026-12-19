@@ -42,6 +42,8 @@ LPUART1 profiles are 00 off, 01 receive-only at 9600, 02 receive-only at 115200.
 
 The final three fields are unsigned little-endian 32-bit values and wrap modulo 2³². Tick time is local to each board and wraps after about 49.7 days. A length over 32, failed checksum or incomplete frame expiring on a subsequent byte counts once. Noise before a header and well-framed unsupported commands do not count. STM32 counts console fault recoveries. Nordic counts receive queue overflow recoveries. Each recovery can discard multiple bytes. These counters do not measure all losses.
 
+STM32 firmware 0.4.x also accepts [instrument command 09](stm32-instruments.md). Command 07 retains its original eight-bit mask.
+
 ## GPIO snapshots
 
 Check status bit 7 before polling. A 01 payload starts or restarts a two-second onboard indicator pulse. Firmware expires it locally even if the PC stops polling. Empty requests leave it unchanged. No request enables an expansion output.
