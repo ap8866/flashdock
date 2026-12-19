@@ -24,7 +24,7 @@ def run(command, cwd, log, env=None):
         sys.exit(f"Build failed ({result.returncode}), see {log}")
 
 
-def build_stm32(out):
+def build_stm32(out, fixture=False):
     ide = os.environ.get("STM32CUBEIDE_CLI")
     if not ide:
         matches = list(Path("C:/ST").glob("*/STM32CubeIDE/stm32cubeidec.exe"))
@@ -36,6 +36,11 @@ def build_stm32(out):
     shutil.copytree(FIRMWARE / "stm32" / ST_PROJECT, project,
                     ignore=shutil.ignore_patterns("Debug", "Release", ".metadata", "*.launch"))
     shutil.copytree(FIRMWARE / "common", out / "firmware/common")
+    if fixture:
+        # Keep the IDE project and ordinary bench builds passive.
+        header = project / "Core/Inc/instrument_board.h"
+        header.write_bytes(b"#define FD_FIXTURE_OUTPUTS 1\n" + header.read_bytes())
+        print("Fixture build with external outputs. Do not flash without verified wiring.")
     run([ide, "--launcher.suppressErrors", "-nosplash", "-application",
          "org.eclipse.cdt.managedbuilder.core.headlessbuild", "-data", out / "workspace",
          "-import", project, "-build", ST_PROJECT + "/Debug", "-build", ST_PROJECT + "/Release"],
@@ -97,7 +102,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", choices=["all", "stm32", "nrf5340", "ble_observer"], default="all", nargs="?")
     parser.add_argument("--out", type=Path, help="New directory for a fresh build")
+    parser.add_argument("--fixture-outputs", action="store_true",
+                        help="STM32 only. Compile the isolated fixture drivers for external outputs")
     args = parser.parse_args()
+    if args.fixture_outputs and args.target != "stm32":
+        parser.error("--fixture-outputs requires the stm32 target")
     if args.out:
         out = args.out.resolve()
         if out.is_relative_to(FIRMWARE) or out.exists():
@@ -108,7 +117,7 @@ def main():
         out = Path(tempfile.mkdtemp(prefix="m1-", dir=ROOT / "build"))
     print(f"Output: {out}", flush=True)
     if args.target in ("all", "stm32"):
-        build_stm32(out)
+        build_stm32(out, args.fixture_outputs)
     if args.target != "stm32":
         build_nordic(out, "ble_observer" if args.target == "ble_observer" else "nrf5340")
 
