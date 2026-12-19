@@ -25,15 +25,63 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DevicesPage.EditorText = () => JsonEditor.Text ?? "";
+        ToolsPage.BusRequested += OpenBus;
         ToolsPage.I2cRequested += () => Navigate(Page.I2c);
         ToolsPage.DevicesRequested += () => Navigate(Page.Devices);
-        DevicesPage.BadgeChanged += text => SerialBadge.Text = text;
-        Closed += (_, _) => DevicesPage.Shutdown();
+        DevicesPage.BadgeChanged += text =>
+        {
+            SerialBadge.Text = text;
+            SerialBadge.IsVisible = busId == "" || text != "Disconnected";
+        };
+        Closed += (_, _) =>
+        {
+            foreach (var view in streams.Values) view.Shutdown();
+            DevicesPage.Shutdown();
+        };
         LoadExample();
         Navigate(Page.Tools);
     }
 
-    private enum Page { Tools, Devices, Recording, Inspector, I2c }
+    private enum Page { Tools, Devices, Recording, Inspector, I2c, Stream }
+    private readonly Dictionary<string,BusAnalyser> streams = [];
+    private string busId = "";
+
+    private void SelectBus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id }) return;
+        if (id == "signals") Navigate(Page.I2c);
+        else if (busId != id) OpenBus(id);
+    }
+
+    private void OpenBus(string id)
+    {
+        Navigate(Page.Stream, id);
+        if (!streams.TryGetValue(id, out var view))
+        {
+            view = new BusAnalyser();
+            view.Setup(BusProfile.All.Single(p=>p.Id==id));
+            streams.Add(id,view);
+        }
+        StreamHost.Content = view;
+    }
+
+    private void BusTabs(string id)
+    {
+        var tabs = id switch
+        {
+            "i2c" or "signals" => ("signals","Signals & registers","i2c","Live capture"),
+            "can" or "can-fd" => ("can","Classic CAN","can-fd","CAN FD"),
+            "modbus-rtu" or "modbus-tcp" => ("modbus-rtu","RTU","modbus-tcp","TCP"),
+            _ => ("","","","")
+        };
+        PrimaryBus.IsVisible = SecondaryBus.IsVisible = tabs.Item1.Length > 0;
+        PrimaryBus.Tag = tabs.Item1;
+        PrimaryBus.Content = tabs.Item2;
+        SecondaryBus.Tag = tabs.Item3;
+        SecondaryBus.Content = tabs.Item4;
+        PrimaryBus.Classes.Set("selected",tabs.Item1 == id);
+        SecondaryBus.Classes.Set("selected",tabs.Item3 == id);
+    }
 
     private void LiveClick(object? sender, RoutedEventArgs e) => Navigate(Page.Devices);
     private void RecordingClick(object? sender, RoutedEventArgs e) => Navigate(Page.Recording);
@@ -41,18 +89,26 @@ public partial class MainWindow : Window
 
     private void HomeClick(object? sender, RoutedEventArgs e) => Navigate(Page.Tools);
 
-    private void Navigate(Page page)
+    private void Navigate(Page page, string id = "")
     {
+        if (StreamHost.Content is BusAnalyser view) view.Stop();
+        StreamHost.Content = null;
+        StreamHost.IsVisible = page == Page.Stream;
+        busId = page == Page.I2c ? "signals" : id;
+        BusTabs(busId);
         bool home = page == Page.Tools, inspect = page == Page.Inspector, devices = page == Page.Devices;
         DevicesPage.SetPageVisible(devices);
         HomeTab.Classes.Set("selected", home);
-        bool i2c = page == Page.I2c;
-        I2cHeading.IsVisible = I2cPage.IsVisible = i2c;
-        UartNav.IsVisible = !home && !i2c;
+        I2cPage.IsVisible = page == Page.I2c;
+        BusHeading.IsVisible = busId != "";
+        SerialBadge.IsVisible = busId == "" || SerialBadge.Text != "Disconnected";
+        var title = busId == "" ? "UART" : busId == "signals" ? "I²C" : BusProfile.All.Single(p=>p.Id == busId).Name;
+        BusHeading.Text = "/  " + title;
+        UartNav.IsVisible = !home && busId == "";
         LiveTab.Classes.Set("selected", devices);
         RecordingTab.Classes.Set("selected", page == Page.Recording);
         ProtocolTab.Classes.Set("selected", inspect);
-        Title = "FlashDock Studio  •  " + (home ? "Tools" : i2c ? "I²C analyser" : "UART analyser");
+        Title = "FlashDock Studio  •  " + (home ? "Tools" : title + " analyser");
         ToolsPage.IsVisible = HomeHint.IsVisible = home;
         Workbench.IsVisible = Status.IsVisible = inspect || page == Page.Recording;
         Active.IsVisible = !inspect;

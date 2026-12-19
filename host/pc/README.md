@@ -1,16 +1,16 @@
 # FlashDock Studio
 
-Windows x64 desktop preview for offline I²C analysis, multi-port UART analysis, recording, scheduled transmission, configurable replies and offline replay. The solution uses C# on .NET 10 and Avalonia 12.2.2. Recording and Protocol configuration work without a board. Linux and macOS have no builds or qualification yet.
+Windows x64 desktop preview for multi-port UART and [live software protocol analysis](BUS_STREAMS.md), recording, configurable replies and offline replay. The solution uses C# on .NET 10 and Avalonia 12.2.2. Recording and Protocol configuration work without a board. Linux and macOS have no builds or qualification yet.
 
 ## Run the preview
 
 Open `build/Studio-UART-win-x64/FlashDock.Studio.exe` from the repository root after publishing. Keep the executable with its supporting files. The folder is local build output and the app is unsigned.
 
-Choose **Open I²C** or **Open UART** in **Tools**. In UART, switch between **Live**, **Recording** and **Protocol configuration** in the top bar. Live connections, recording, periodic sends and armed replies continue when you switch views. Disconnect first if you need all output stopped. Closing the main window ends every connection. Export offline work before closing.
+Choose an analyser from **Tools**. The [live packet guide](BUS_STREAMS.md) covers I²C, SPI, CAN, CAN FD, Ethernet, LIN, Modbus RTU/TCP, BLE and NFC. These software streams stop when you leave the tool. In UART, switch between **Live**, **Recording** and **Protocol configuration** in the top bar. Live connections, recording, periodic sends and armed replies continue when you switch views. Disconnect first if you need all output stopped. Closing the main window ends every connection. Export offline work before closing.
 
 ### I²C analyser
 
-Choose **Tools → Open I²C**. The first example reads the virtual thermometer at 0x48. Both the simulator and CSV importer decode SCL and SDA logic levels. The analyser runs offline. Switching tools leaves any active UART sessions running.
+Choose **Tools → Open I²C → Live capture** for the [software streaming workflow](BUS_STREAMS.md). Choose **Signals & registers** for the logic analyser. The first example reads the virtual thermometer at 0x48. Both the simulator and CSV importer decode SCL and SDA logic levels. The analyser runs offline. Switching tools leaves any active UART sessions running.
 
 1. Click **Scan bus**. The simulator probes 112 seven-bit addresses from 0x08 through 0x77. **Last scan** shows the two responding devices. **All transfers** also includes probes that received an address NACK.
 2. Select **0x48 Thermometer** and **Read**. The first row writes register 00. The second starts with a repeated START and reads `09 E6`, or 25.34 °C. Register 0F holds the ID 42. Write one byte to register 02 to change the mode. Other writes receive a data NACK.
@@ -122,8 +122,8 @@ To produce the self-contained folder from host/pc, run
 dotnet publish FlashDock.Studio -c Release -r win-x64 --self-contained true --no-restore -o ../../build/Studio-UART-win-x64
 ~~~
 
-FlashDock.Core provides the parser and bounded replay model without UI references. FlashDock.Studio handles the desktop shell, storage pickers and virtualized results. FlashDock.Tests is an executable test harness with a nonzero exit on failure. It exercises the decoder, headless Skia rendering and UI state. Optional arguments after `--` give PNG output paths in order for the default and compact analyser, the default launcher and inspector, then the compact launcher and inspector, the default and compact UART views, the simulated reply view, signal plot, bench controls and default and compact I²C views. These screenshots use synthetic data.
+FlashDock.Core provides the parser and bounded replay model without UI references. FlashDock.Studio handles the desktop shell, storage pickers and virtualized results. FlashDock.Tests is an executable test harness with a nonzero exit on failure. It exercises the decoder, headless Skia rendering and UI state. Optional arguments after `--` give PNG output paths in order for the default and compact analyser, the default launcher and inspector, then the compact launcher and inspector, the default and compact UART views, the simulated reply view, signal plot, bench controls, default and compact I²C views, default and compact software streams and packet JSON editor. These screenshots use synthetic data.
 
-By default the harness uses a simulated serial adapter and opens no physical port. To opt in to a receive-only demo test, set FLASHDOCK_TEST_PROBE_PORT for that run only to one or more comma-separated known ST-LINK or J-Link COM names. The harness opens the selected adapters concurrently with the demo defaults, checks sequential heartbeats and live decoding after initial buffering, verifies zero TX and disconnects. Confirm the adapter identity before testing. An initial burst of previously buffered messages can appear on connection. The test does not reset or flash either board.
+By default the harness uses a simulated serial adapter and opens no physical port. The software stream tests use temporary IPv4 loopback UDP sockets. To opt in to a receive-only demo test, set FLASHDOCK_TEST_PROBE_PORT for that run only to one or more comma-separated known ST-LINK or J-Link COM names. The harness opens the selected adapters concurrently with the demo defaults, checks sequential heartbeats and live decoding after initial buffering, verifies zero TX and disconnects. Confirm the adapter identity before testing. An initial burst of previously buffered messages can appear on connection. The test does not reset or flash either board.
 
 Dependencies are recorded in the per-project NuGet lock files. Restore needs NuGet access or a populated package cache. Review third-party terms before distribution.

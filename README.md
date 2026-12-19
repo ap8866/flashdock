@@ -1,6 +1,6 @@
 # FlashDock
 
-[FlashDock Studio for Windows](host/pc/README.md) includes an [offline I²C analyser](host/pc/README.md#i²c-analyser) for logic captures and simulated devices. It also supports concurrent UART windows with a combined RX/TX terminal, recording, plots, presets, periodic TX, live JSON decoding, opt-in replies and offline replay.
+[FlashDock Studio for Windows](host/pc/README.md) includes [software live capture and replay](host/pc/BUS_STREAMS.md) for I²C, SPI, CAN, CAN FD, Ethernet, LIN, Modbus RTU/TCP, BLE and NFC, plus an [I²C logic analyser](host/pc/README.md#i²c-analyser). It also supports concurrent UART windows with a combined RX/TX terminal, recording, plots, presets, periodic TX, live JSON decoding, opt-in replies and offline replay.
 
 Independent development-board bring-up for a portable embedded engineering tool. Both firmware images blink a status LED at 1 Hz, print a numbered heartbeat and toggle a second LED on a debounced button press. No target, inter-board link, radio service or external power is required.
 

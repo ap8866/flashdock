@@ -11,6 +11,7 @@ namespace FlashDock.Studio;
 public partial class I2cAnalyser : UserControl
 {
     private static readonly FilePickerFileType Csv = new("Logic samples") { Patterns = ["*.csv"] };
+    private readonly Avalonia.Threading.DispatcherTimer playback = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private I2cSimulator bus = new();
     private I2cCapture? simulation, imported;
     private int scanStart = -1;
@@ -27,6 +28,36 @@ public partial class I2cAnalyser : UserControl
         Filter.SelectedIndex = 0;
         SourceMode.SelectedIndex = 0;
         LoadDemo();
+        playback.Tick += (_,_) =>
+        {
+            if (Transfers.SelectedIndex + 1 >= Transfers.ItemCount) StopPlayback();
+            else ShowTransfer(Transfers.SelectedIndex+1);
+        };
+        PropertyChanged += (_,args) =>
+        {
+            if (args.Property == IsVisibleProperty && !IsVisible) StopPlayback();
+        };
+    }
+
+    private void ShowTransfer(int index)
+    {
+        Transfers.SelectedIndex = index;
+        Transfers.ScrollIntoView(Transfers.Items[index]!);
+    }
+
+    private void ReplaySignals(object? sender, RoutedEventArgs e)
+    {
+        if (playback.IsEnabled) { StopPlayback(); return; }
+        if (Simulated || Transfers.ItemCount == 0) return;
+        ShowTransfer(0);
+        PlaySignals.Content = "Stop replay";
+        playback.Start();
+    }
+
+    private void StopPlayback()
+    {
+        playback.Stop();
+        PlaySignals.Content = "Replay transfers";
     }
 
     private void Notice(string message, bool error = false)
@@ -51,6 +82,7 @@ public partial class I2cAnalyser : UserControl
 
     private void Refresh()
     {
+        StopPlayback();
         var all = Active?.Transfers ?? [];
         var shown = all.Where((t, i) => Filter.SelectedIndex switch
         {
@@ -59,6 +91,7 @@ public partial class I2cAnalyser : UserControl
         }).Where(t => AddressFilter.SelectedIndex <= 0 || t.Address == AddressFilter.SelectedIndex - 1).ToArray();
         Transfers.ItemsSource = shown;
         Export.IsEnabled = Active != null;
+        PlaySignals.IsEnabled = !Simulated && shown.Length > 0;
         ExportLog.IsEnabled = shown.Length > 0;
         Summary.Text = Filter.SelectedIndex == 5 && AddressFilter.SelectedIndex == 0 ? $"{shown.Length} devices acknowledged out of {I2cSimulator.ScanCount} addresses"
             : $"{shown.Length} of {all.Count} transfers    ·    {all.Count(t => t.Success)} successful    ·    Issues {all.Count(t => !t.Success)}";

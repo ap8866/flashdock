@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using FlashDock.Core;
 
 namespace FlashDock.Studio;
 
@@ -12,19 +13,35 @@ public partial class ToolLauncher : UserControl
 {
     internal event Action? DevicesRequested;
     internal event Action? I2cRequested;
+    internal event Action<string>? BusRequested;
 
     public ToolLauncher()
     {
         InitializeComponent();
-        Catalogue.ItemsSource = new ToolEntry[]
+        var tools = new List<ToolEntry>
         {
             new("RX", "UART analyser", "Monitor live ports, review recordings and configure protocol decoders.",
                 "Choose Live to connect COM ports. Add a channel and choose Open in window to compare ports. Recording replays saved data locally. Protocol configuration lets you edit and check JSON. Repeat and armed replies continue while hidden. Disconnect to stop output and release the port.",
                 "Open UART", () => DevicesRequested?.Invoke()),
-            new("I²C", "I²C analyser", "Decode SCL and SDA captures, scan a simulated bus and inspect register transfers.",
-                "Open an offline logic CSV or try the simulated thermometer and memory. Select a transfer to see the clock, data and acknowledgements. A final NACK from the controller ends a normal read. Simulation never connects to a board.",
+            new("I²C", "I²C analyser", "Stream register traffic, replay recordings and inspect SCL and SDA signals.",
+                "Choose Live capture for streaming, JSON replies and replay. Signals & registers opens the logic CSV and virtual devices. Select a transfer to see the clock, data and acknowledgements. A final NACK from the controller ends a normal read. Simulation never connects to a board.",
                 "Open I²C", () => I2cRequested?.Invoke())
         };
+        foreach (var bus in BusProfile.All.Where(b => b.Id is not ("i2c" or "can-fd" or "modbus-tcp")))
+        {
+            string title = bus.Id switch { "can" => "CAN / CAN FD", "modbus-rtu" => "Modbus RTU / TCP", _ => bus.Name };
+            string action = bus.Id == "modbus-rtu" ? "Modbus" : bus.Name;
+            string detail = bus.Id switch
+            {
+                "can" => "Inspect classic CAN and FD frames, identifiers and payload sizes.",
+                "modbus-rtu" => "Inspect RTU checksums, TCP transaction IDs and Modbus functions.",
+                _ => bus.Description
+            };
+            tools.Add(new(bus.Icon,title + " analyser",detail,
+                detail + " Use the simulator or a local UDP feed. Record and replay packets, or edit the JSON protocol and explicitly arm replies. Software only. Leaving the tool stops its stream.",
+                "Open " + action,() => BusRequested?.Invoke(bus.Id)));
+        }
+        Catalogue.ItemsSource = tools;
     }
 
     private void OpenTool(object? sender, RoutedEventArgs e)

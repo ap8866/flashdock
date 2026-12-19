@@ -53,6 +53,8 @@
             </StackPanel>
             <StackPanel Name="FileHelp" Spacing="10" IsVisible="False">
               <TextBlock Classes="heading" Text="Logic capture"/>
+              <Button Name="PlaySignals" Content="Replay transfers" Click="ReplaySignals" IsEnabled="False"/>
+              <TextBlock Classes="hint" Text="Step through the filtered waveforms every 500 ms. No signals are transmitted."/>
               <TextBlock Classes="hint" Text="Open a CSV of sampled logic levels. Use microseconds and include the idle bus before START."/>
               <SelectableTextBlock FontFamily="Consolas" Text="time_us,scl,sda&#10;0,1,1&#10;2.5,1,0&#10;5,0,0"/>
               <TextBlock Classes="hint" Text="Capture each edge separately. Limit 4 MiB and 100,000 samples. Only 7-bit addressing is decoded."/>

@@ -117,7 +117,7 @@ var messages = inspector.FindControl<ComboBox>("Messages")!;
 Check(home.IsVisible && !Control<Grid>("Workbench").IsVisible, "starts at launcher");
 Capture(2);
 var infoButtons = home.GetVisualDescendants().OfType<Button>().Where(b=>b.Content?.ToString()=="Info").ToArray();
-Check(infoButtons.Length==2,"tool list help");
+Check(infoButtons.Length==9,"tool list help");
 foreach(var info in infoButtons)
 {
     var flyout = (Flyout)info.Flyout!;
@@ -126,6 +126,152 @@ foreach(var info in infoButtons)
     Check(flyout.IsOpen && ((StackPanel)flyout.Content!).Children.OfType<TextBlock>().Last().Text?.Length>20, "tool popup content");
     flyout.Hide();
 }
+// Each profile uses the same packet decoder for live RX and replay.
+void WaitStream(Func<bool> ready,string why)
+{
+    var since=Stopwatch.StartNew();
+    while(!ready() && since.ElapsedMilliseconds<2500)
+    {
+        using var step=new CancellationTokenSource(30);
+        Dispatcher.UIThread.MainLoop(step.Token);
+    }
+    Check(ready(),why);
+}
+foreach(var profile in BusProfile.All)
+{
+    var options=new BusSettings(profile.First,profile.Second,profile.Third);
+    Reject(()=>new BusCodec(profile,options with { First="bad-value" }));
+    var codec=new BusCodec(profile,options);
+    var payload=BusCodec.ParseHex(profile.Request);
+    byte[] wire=codec.Encode(payload,false,19);
+    var parsed=codec.Decode(wire,false);
+    Check(parsed.Payload.SequenceEqual(payload),profile.Id+" request framing");
+    var rule=Protocol.Parse(profile.Example,profile.Id);
+    Reject(()=>Protocol.Parse(profile.Example));
+    var packetReader=new FrameReader(rule);
+    Check(packetReader.MatchPacket(payload.AsSpan(1))==null && packetReader.MatchPacket([0,..payload])==null,"match whole packet only");
+    var reply=packetReader.MatchPacket(payload)!.Reply!;
+    byte[] answer=codec.Encode(reply,true,parsed.Transaction);
+    Check(codec.Decode(answer,true).Payload.SequenceEqual(reply),"reply envelope");
+    var sampleText=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"examples","streams",profile.Id+".csv"));
+    var fixture=BusRecording.FromCsv(sampleText,profile,options);
+    Check(fixture.Entries[0].Bytes.SequenceEqual(codec.Encode(payload,false,codec.InitialTransaction)) &&
+        fixture.Entries[1].Bytes.SequenceEqual(codec.Encode(reply,true,codec.InitialTransaction)),profile.Id+" independent frame vectors");
+    if(profile.Id=="modbus-tcp") Check(answer[1]==19 && answer[5]==5,"MBAP transaction and length");
+    if(profile.Id=="lin") Check(wire[0]==0x92,"LIN PID parity");
+    if(profile.Id is "lin" or "modbus-rtu" or "can" or "ethernet" or "i2c" or "modbus-tcp")
+    {
+        byte[] badFrame=wire.ToArray();
+        badFrame[profile.Id is "lin" or "modbus-rtu" ? badFrame.Length-1 : profile.Id == "modbus-tcp" ? 3 : 0] ^= 1;
+        Reject(()=>codec.Decode(badFrame,false));
+    }
+    var header=new BusHeader(BusRecording.Format,profile.Id,options,"simulation",DateTimeOffset.UtcNow);
+    var path=new MemoryStream();
+    var brokenWriter = new BusRecorder(new MemoryStream([],false),header,0);
+    brokenWriter.Finish().GetAwaiter().GetResult();
+    Check(brokenWriter.Error != null,"surface recording failure");
+    var writer=new BusRecorder(path,header,500);
+    writer.Add(new(550,"RX",Convert.ToHexString(wire)));
+    writer.Add(new(650,"TX",Convert.ToHexString(answer)));
+    writer.Finish().GetAwaiter().GetResult();
+    string log=System.Text.Encoding.UTF8.GetString(path.ToArray());
+    var recording=BusRecording.Parse(log,profile);
+    Check(writer.Error==null && recording.Entries.Count==2 && recording.Entries[1].Tx,"stream recording round trip");
+    var cursor=new BusPlayback(recording);
+    Check(cursor.Due(0).Single().Bytes.SequenceEqual(wire) && !cursor.Due(99).Any() &&
+        cursor.Due(100).Single().Bytes.SequenceEqual(answer) && cursor.Finished,"replay ordering");
+    Reject(()=>BusRecording.Parse(log.Replace("\"timeMs\":150","\"timeMs\":10"),profile));
+    Reject(()=>BusRecording.Parse(log.Replace("\"direction\":\"TX\"","\"direction\":\"SEND\""),profile));
+    Reject(()=>BusRecording.Parse(log,BusProfile.All.First(b=>b!=profile)));
+
+    string launcher=profile.Id switch {"can-fd"=>"CAN","modbus-tcp" or "modbus-rtu"=>"Modbus",_=>profile.Name};
+    Click("Open "+launcher);
+    if(profile.Id=="i2c") Click("Live capture");
+    if(profile.Id=="can-fd") Click("CAN FD");
+    if(profile.Id=="modbus-tcp") Click("TCP");
+    var studio=(BusAnalyser)Control<ContentControl>("StreamHost").Content!;
+    T Find<T>(string name) where T:Control => studio.FindControl<T>(name)!;
+    var packets=Find<ListBox>("Rows");
+    Find<NumericUpDown>("Period").Value=250;
+    Click("Start live");
+    WaitStream(()=>packets.ItemCount>0,profile.Id+" stream "+Find<TextBlock>("Status").Text);
+    Check(packets.Items[0] is PacketRow { Direction:"RX" } firstPacket && firstPacket.Description.Contains(profile.Meaning),"decoded RX");
+    Check(packets.Items.Cast<PacketRow>().All(row=>row.Direction=="RX"),"no TX by default");
+    var reviewStream=Find<Button>("Arm");
+    reviewStream.Flyout!.ShowAt(reviewStream);
+    Pump();
+    Find<Button>("Confirm").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+    WaitStream(()=>packets.Items.Cast<PacketRow>().Any(row=>row.Direction=="TX"),profile.Id+" armed TX");
+    if(profile.Id=="can")
+    {
+        Capture(13);
+        window.Width=930;
+        window.Height=620;
+        Pump();
+        Capture(14);
+        Click("JSON protocol");
+        Capture(15);
+        window.Width=1230;
+        window.Height=820;
+        Click("Parameters");
+    }
+    Click("Disarm replies");
+    Click("Stop live");
+    var csv=BusRecording.FromCsv($"time_ms,direction,hex\n0,RX,{Convert.ToHexString(wire)}\n100,TX,{BitConverter.ToString(answer).Replace('-',' ')}",profile,options);
+    Check(csv.Entries[1].Bytes.SequenceEqual(answer),"external CSV "+profile.Id);
+    Reject(()=>BusRecording.FromCsv("time_ms,direction,hex\n0,RX,GG",profile,options));
+    using var peer=new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0));
+    int port;
+    using (var probe = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0)))
+        port=((System.Net.IPEndPoint)probe.Client.LocalEndPoint!).Port;
+    Find<ComboBox>("Source").SelectedIndex=1;
+    Find<NumericUpDown>("Port").Value=port;
+    Click("Start live");
+    var endpoint=new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,port);
+    peer.Send(wire,wire.Length,endpoint);
+    WaitStream(()=>packets.ItemCount==1,profile.Id+" UDP RX");
+    Check(peer.Available==0 && packets.Items[0] is PacketRow { Direction:"RX" },"UDP passive start");
+    void EnableAuto()
+    {
+        reviewStream.Flyout!.ShowAt(reviewStream);
+        Pump();
+        Find<Button>("Confirm").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+    }
+    EnableAuto();
+    peer.Send(wire,wire.Length,endpoint);
+    WaitStream(()=>peer.Available>0,profile.Id+" UDP response");
+    System.Net.IPEndPoint? remote=null;
+    var received=peer.Receive(ref remote);
+    Check(received.SequenceEqual(answer) && remote!.Port==port,profile.Id+" exact UDP envelope");
+    Click("Disarm replies");
+    if (profile.Id=="spi")
+    {
+        Click("JSON protocol");
+        Find<TextBox>("Editor").Text=profile.Example.Replace("100", "600");
+        Click("Apply JSON");
+        EnableAuto();
+        int oldCount=packets.ItemCount;
+        peer.Send(wire,wire.Length,endpoint);
+        WaitStream(()=>packets.ItemCount>oldCount,"delayed packet received");
+        Click("Tools");
+        using var delay=new CancellationTokenSource(750);
+        Dispatcher.UIThread.MainLoop(delay.Token);
+        Check(peer.Available==0 && !Find<Button>("Arm").IsEnabled, "switch tool cancels delayed output");
+        Click("Open SPI");
+        Click("Parameters");
+    }
+    else Click("Stop live");
+    Find<ComboBox>("Source").SelectedIndex=0;
+    Click("JSON protocol");
+    Find<TextBox>("Editor").Text="{}";
+    Click("Apply JSON");
+    Check(Find<TextBlock>("Status").Text!.Contains("retained"),"invalid draft rejected");
+    Click("Example");
+    Click("Apply JSON");
+    Click("Parameters");
+    Click("Tools");
+}
+Check(BusCodec.Crc(Convert.FromHexString("01030000000A"))==0xCDC5,"Modbus CRC vector");
 // Independent raw logic vector. Address 0x48 write, address ACK, STOP.
 const string addressCapture = """
 time_us,scl,sda

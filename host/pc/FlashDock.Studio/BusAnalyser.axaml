@@ -1,0 +1,128 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:FlashDock.Studio" x:Class="FlashDock.Studio.BusAnalyser">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16,12" RowSpacing="10">
+    <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="7">
+      <ComboBox Name="Source" MinWidth="155" SelectedIndex="0" SelectionChanged="SourceChanged" AutomationProperties.Name="Live source">
+        <ComboBoxItem Content="Simulator"/>
+        <ComboBoxItem Content="Local UDP feed"/>
+      </ComboBox>
+      <Button Name="RunButton" Grid.Column="1" Content="Start live" Classes="primary" Click="ToggleLive"/>
+      <Button Name="RecordButton" Grid.Column="2" Content="Record" IsEnabled="False" Click="RecordClick"/>
+      <TextBlock Name="State" Grid.Column="3" Margin="6,0" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#00675B" TextTrimming="CharacterEllipsis"/>
+      <Button Name="OpenButton" Grid.Column="4" Content="Open recording" Click="OpenRecording"/>
+      <ComboBox Grid.Column="5" Name="Speed" SelectedIndex="1" AutomationProperties.Name="Replay speed">
+        <ComboBoxItem Content="0.25×"/><ComboBoxItem Content="1×"/><ComboBoxItem Content="2×"/><ComboBoxItem Content="5×"/>
+      </ComboBox>
+      <Button Name="ReplayButton" Grid.Column="6" Content="Replay" Click="ReplayClick" IsEnabled="False"/>
+    </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="326,*" ColumnSpacing="12">
+      <Border Classes="card" Padding="12">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+            <Button Name="SettingsTab" Content="Parameters" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="SettingsClick"/>
+            <Button Name="RulesTab" Grid.Column="1" Content="JSON protocol" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="RulesClick"/>
+          </Grid>
+          <ScrollViewer Grid.Row="1" Name="Options" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="6" Margin="0,0,9,0">
+              <TextBlock Name="Info" Classes="hint"/>
+              <StackPanel Name="Parameters" Spacing="6">
+                <TextBlock Name="LabelA"/><TextBox Name="FieldA" MaxLength="64"/>
+                <TextBlock Name="LabelB"/><TextBox Name="FieldB" MaxLength="64"/>
+                <TextBlock Name="LabelC"/><TextBox Name="FieldC" MaxLength="64"/>
+                <StackPanel Name="Simulation" Spacing="6">
+                  <TextBlock Text="Simulated RX payload · hex"/>
+                  <TextBox Name="Request" TextWrapping="Wrap" MaxLength="4499" MaxHeight="90" AutomationProperties.Name="Request hex bytes"/>
+                  <TextBlock Text="Request interval · ms"/>
+                  <NumericUpDown Name="Period" Minimum="100" Maximum="60000" Value="750" Increment="50" FormatString="0" AutomationProperties.Name="Simulation interval"/>
+                </StackPanel>
+                <StackPanel Name="Local" IsVisible="False" Spacing="6">
+                  <TextBlock Text="Listen on 127.0.0.1 · UDP port"/>
+                  <NumericUpDown Name="Port" Minimum="1024" Maximum="65535" FormatString="0" AutomationProperties.Name="Local UDP port"/>
+                  <TextBlock Text="One frame per datagram. Armed replies go back to the local sender." Classes="hint"/>
+                </StackPanel>
+              </StackPanel>
+              <Button Name="Defaults" Content="Restore parameters" Click="Restore"/>
+              <TextBlock Text="Software only. Clock and baud values describe the model. Stop live capture before changing parameters." Classes="hint"/>
+            </StackPanel>
+          </ScrollViewer>
+          <Grid Grid.Row="1" Name="Rules" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="6" IsVisible="False">
+            <TextBlock Classes="hint" Text="Match one complete RX payload. Apply to validate. Live TX requires separate arming."/>
+            <TextBox Grid.Row="1" Name="Editor" Classes="editor" TextChanged="DraftChanged" AutomationProperties.Name="Packet definition"/>
+            <WrapPanel Grid.Row="2">
+              <Button Content="Import" Click="Import" Margin="0,0,5,0"/>
+              <Button Content="Example" Click="Example" Margin="0,0,5,0"/>
+              <Button Name="ApplyButton" Content="Apply JSON" Click="Apply" Classes="primary"/>
+            </WrapPanel>
+            <Button Grid.Row="3" Name="SaveRules" Content="Save applied JSON" Click="SaveDefinition"/>
+          </Grid>
+          <StackPanel Grid.Row="2" Spacing="5">
+            <Border Height="1" Background="#DFE7EC"/>
+            <TextBlock Name="Decoder" Classes="hint" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+            <Button Name="Arm" Content="Review replies" IsEnabled="False">
+              <Button.Flyout>
+                <Flyout>
+                  <StackPanel Width="330" Spacing="8">
+                    <TextBlock Name="ArmInfo" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Disabled">
+                      <TextBlock Name="ReplyList" TextWrapping="Wrap" FontFamily="Consolas"/>
+                    </ScrollViewer>
+                    <Button Name="Confirm" Classes="primary" Content="Arm replies" Click="ArmClick"/>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Button Name="Disarm" Background="#FFDDB4" IsVisible="False" Content="Disarm replies" Click="DisarmClick"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="10">
+        <Border Classes="card" Padding="12">
+          <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="6">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+              <TextBlock Classes="heading" Text="Packets"/>
+              <ComboBox Name="Display" Grid.Column="1" SelectionChanged="FormatChanged" AutomationProperties.Name="Packet format">
+                <ComboBoxItem Content="Hex"/><ComboBoxItem Content="ASCII"/><ComboBoxItem Content="Decimal"/><ComboBoxItem Content="Binary"/>
+              </ComboBox>
+              <Button Grid.Column="2" Content="Clear view" Click="ClearClick"/>
+            </Grid>
+            <TextBlock Grid.Row="1" Name="Route" Classes="hint" MaxLines="2"/>
+            <Border Grid.Row="2" Background="#ECF3F8" CornerRadius="5" Padding="7,6">
+              <Grid ColumnDefinitions="82,42,*,*">
+                <TextBlock Text="Time (ms)"/><TextBlock Grid.Column="1" Text="I/O"/>
+                <TextBlock Grid.Column="2" Text="Channel"/><TextBlock Grid.Column="3" Text="Payload"/>
+              </Grid>
+            </Border>
+            <ListBox Name="Rows" Grid.Row="3" Background="Transparent" BorderThickness="0" SelectionChanged="RowChanged"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Packet history">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="local:PacketRow">
+                  <Grid ColumnDefinitions="82,42,*,*" RowDefinitions="Auto,Auto" Margin="7,5">
+                    <TextBlock Text="{Binding Time}"/>
+                    <TextBlock Grid.Column="1" FontWeight="Bold" Text="{Binding Direction}"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Channel}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Grid.Column="3" Text="{Binding Preview}" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Text="{Binding Description}" Classes="hint" MaxLines="1" TextTrimming="CharacterEllipsis"/>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Grid Grid.Row="4" ColumnDefinitions="*,Auto">
+              <TextBlock Name="Counts" Classes="hint" VerticalAlignment="Center"/>
+              <CheckBox Name="Follow" Grid.Column="1" Content="Follow latest" IsChecked="True"/>
+            </Grid>
+          </Grid>
+        </Border>
+        <Border Grid.Row="1" Background="#10283F" CornerRadius="8" Padding="12">
+          <Grid RowDefinitions="Auto,78" RowSpacing="5">
+            <TextBlock Name="Detail" Text="Select a packet to inspect its complete frame" Foreground="#68E7C8" TextTrimming="CharacterEllipsis"/>
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+              <SelectableTextBlock Name="FullFrame" Foreground="#E0F5FF" FontFamily="Consolas" TextWrapping="Wrap"/>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+    <TextBlock Grid.Row="2" Name="Status" Classes="hint" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+  </Grid>
+</UserControl>
