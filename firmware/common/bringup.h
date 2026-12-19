@@ -4,7 +4,9 @@
 #include <stdint.h>
 
 #define FLASHDOCK_MAJOR 0
+#ifndef FLASHDOCK_MINOR
 #define FLASHDOCK_MINOR 3
+#endif
 #define FLASHDOCK_PATCH 0
 #define FLASHDOCK_STR_INNER(v) #v
 #define FLASHDOCK_STR(v) FLASHDOCK_STR_INNER(v)

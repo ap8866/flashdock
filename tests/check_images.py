@@ -32,10 +32,27 @@ def check(path, base, flash_kb, ram_kb, banner):
         return digest.digest()
 
 
-def verify(out):
+def stm32_images(out, fixture=False):
     st = out / "firmware/stm32/flashdock_example"
-    results = [check(st / mode / "flashdock_example.elf", 0x08000000, 2048, 640,
-                     b"FlashDock NUCLEO-H563ZI v0.3.0 READY") for mode in ("Debug", "Release")]
+    banner = b"FlashDock NUCLEO-H563ZI v0.4.0 " + (b"FIXTURE OUTPUTS READY" if fixture else b"READY")
+    results = []
+    for mode in ("Debug", "Release"):
+        path = st / mode / "flashdock_example.elf"
+        results.append(check(path, 0x08000000, 2048, 640, banner))
+        with path.open("rb") as stream:
+            elf = ELFFile(stream)
+            symbols = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()}
+            if ("fixture_start" in symbols) != fixture:
+                raise ValueError(f"{path}: unexpected external output driver configuration")
+            handlers = ["LPUART1", "UART4", "TIM6"] + (["SPI4", "I2C2_EV", "I2C2_ER"] if fixture else [])
+            for irq in handlers:
+                if symbols.get(irq + "_IRQHandler", symbols["Default_Handler"]) == symbols["Default_Handler"]:
+                    raise ValueError(f"{path}: missing handler for {irq}")
+    return results
+
+
+def verify(out):
+    results = stm32_images(out)
     zephyr = out / "nrf5340/nrf5340/zephyr"
     results.append(check(zephyr / "zephyr.elf", 0, 1024, 448,
                          b"FlashDock nRF5340DK cpuapp v0.3.0 READY"))
@@ -50,6 +67,10 @@ def verify(out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("outputs", nargs="+", type=Path)
-    if len({verify(out) for out in parser.parse_args().outputs}) != 1:
+    parser.add_argument("--fixture", type=Path, help="Also check a separate STM32 fixture build")
+    args = parser.parse_args()
+    if args.fixture:
+        stm32_images(args.fixture, fixture=True)
+    if len({verify(out) for out in args.outputs}) != 1:
         raise SystemExit("Loadable images differ across builds")
     print("Image checks passed. Hardware execution still required.")

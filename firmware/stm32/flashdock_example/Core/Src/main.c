@@ -21,6 +21,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#define FLASHDOCK_MINOR 4
+#include "instrument_board.h"
 #include "../../../../common/bringup.h"
 #include "../../../../common/bench.h"
 #include <stdio.h>
@@ -114,7 +116,7 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *port)
 }
 
 /* Bench configuration only. No TX enable, no persistence, ten-second lease. */
-static uint8_t configure_monitor(uint8_t profile)
+uint8_t configure_monitor(uint8_t profile)
 {
   if (profile == 0xFEU)
   {
@@ -156,6 +158,11 @@ static uint8_t configure_monitor(uint8_t profile)
   }
   monitor_start = HAL_GetTick();
   return profile;
+}
+/* Keep legacy Apply RX from disturbing either capture channel. */
+static uint8_t legacy_monitor(uint8_t profile)
+{
+  return profile != 0xFEU && fd_owns_uart() ? 0xFFU : configure_monitor(profile);
 }
 /* USER CODE END 0 */
 
@@ -213,7 +220,7 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  struct bench_parser parser = {.gpio = sample_gpio};
+  struct bench_parser parser = {.gpio = sample_gpio, .instrument = fd_command};
   uint8_t reply[BENCH_SIZE];
   HAL_GPIO_DeInit(ARD_D1_TX_GPIO_Port, ARD_D1_TX_Pin);
   HAL_NVIC_SetPriority(USART3_IRQn, 5U, 0U);
@@ -222,7 +229,11 @@ int main(void)
   struct button_filter button = {0};
   unsigned long sequence = 0;
   uint32_t last_ms = HAL_GetTick() - 1000U;
+#if FD_FIXTURE_OUTPUTS
+  console_write("FlashDock NUCLEO-H563ZI v" FLASHDOCK_VERSION " FIXTURE OUTPUTS READY\r\n");
+#else
   console_write("FlashDock NUCLEO-H563ZI v" FLASHDOCK_VERSION " READY\r\n");
+#endif
   while (1)
   {
     uint32_t now = HAL_GetTick();
@@ -249,7 +260,8 @@ int main(void)
     {
       BSP_LED_Off(LED_GREEN);
     }
-    if (monitor_profile && (uint32_t)(now - monitor_start) >= 10000U) configure_monitor(0U);
+    fd_service(now);
+    if (!fd_owns_uart() && monitor_profile && (uint32_t)(now - monitor_start) >= 10000U) configure_monitor(0U);
     /* Discard partial data if a debugger or an overrun disrupted console RX. */
     if (rx_fault || !NVIC_GetEnableIRQ(USART3_IRQn) ||
         __HAL_UART_GET_FLAG(&hcom_uart[COM1], UART_FLAG_ORE))
@@ -268,7 +280,7 @@ int main(void)
     {
       uint8_t value = rx_queue[rx_tail];
       rx_tail = (rx_tail + 1U) & 127U;
-      uint8_t size = bench_push(&parser, value, now, 1U, configure_monitor, reply);
+      uint8_t size = bench_push(&parser, value, now, 1U, legacy_monitor, reply);
       if (size && HAL_UART_Transmit(&hcom_uart[COM1], reply, size, 100U) != HAL_OK) Error_Handler();
     }
     HAL_Delay(1U);
@@ -462,6 +474,7 @@ void Error_Handler(void)
   /* USER CODE BEGIN Error_Handler_Debug */
   /* User can add his own implementation to report the HAL error return state */
   __disable_irq();
+  fd_stop();
   while (1)
   {
   }
